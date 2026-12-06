@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AdoptionModal } from './components/AdoptionModal';
+import { DiaryModal } from './components/DiaryModal';
 import {
   PixelBottleIcon,
   PixelCoinIcon,
+  PixelDiaryIcon,
   PixelHamsterIcon,
   PixelSeedIcon,
   PixelSparkleIcon,
@@ -24,6 +26,9 @@ import {
   BeddingId,
   BottleId,
   BREED_PALETTES,
+  DIARY_COPY_POOL,
+  DiaryEntry,
+  DiaryEventType,
   FloatingFeedback,
   FloorToyId,
   HamsterAction,
@@ -31,12 +36,15 @@ import {
   HamsterSaveState,
   INITIAL_GAME_STATE,
   LitterItem,
+  MAX_DIARY_ENTRIES,
   MAX_LITTER,
   MAX_WEIGHT,
   MIN_WEIGHT,
   PET_COOLDOWN_MS,
   ShopItem,
   WallpaperId,
+  WEIGHT_DIARY_COPY,
+  WEIGHT_MILESTONES,
   WHEEL_DURATION_MS,
 } from './types/game';
 import { soundEngine } from './utils/sound';
@@ -48,6 +56,7 @@ const WHEEL_SPOT = { u: 2.1, v: 2.0 };
 const HOUSE_NAP_SPOT = { u: 2.7, v: 7.4 };
 const WINDOW_GAZE_SPOT = { u: 1.3, v: 4.8 };
 const SAND_BATH_SPOT = { u: 7.6, v: 2.3 };
+const BURROW_NAP_SPOT = { u: 4.5, v: 3.9 };
 
 type PendingTargetAction =
   | 'NONE'
@@ -59,7 +68,8 @@ type PendingTargetAction =
   | 'AUTO_WHEEL'
   | 'AUTO_NAP'
   | 'AUTO_WINDOW'
-  | 'AUTO_SANDBATH';
+  | 'AUTO_SANDBATH'
+  | 'AUTO_BURROW';
 
 function randomWalkableSpot(): { u: number; v: number } {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -93,6 +103,10 @@ function getRoutineStatusText(action: HamsterAction): string {
       return '搓脸洗脸中 ♪';
     case 'NAPPING':
       return '窝门口打盹 Zzz';
+    case 'BURROW_NAP':
+      return '垫料打盹露屁屁 Zzz';
+    case 'SURPRISED_ROLL':
+      return '吓了一跳滚成球！';
     case 'WINDOW_GAZING':
       return '窗边晒太阳发呆';
     case 'SAND_BATHING':
@@ -113,6 +127,64 @@ function getRoutineStatusText(action: HamsterAction): string {
     default:
       return '软糯发呆中';
   }
+}
+
+function formatDiaryTime(): string {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function appendDiaryToState(
+  prev: HamsterSaveState,
+  eventType: DiaryEventType,
+  isDiaryOpen: boolean,
+  customText?: string
+): HamsterSaveState {
+  let text = customText ?? '';
+  if (!text && eventType !== 'WEIGHT') {
+    const pool = DIARY_COPY_POOL[eventType];
+    const lastText = prev.diary[0]?.text;
+    const candidates = pool.filter((line) => line !== lastText);
+    const source = candidates.length > 0 ? candidates : pool;
+    text = source[Math.floor(Math.random() * source.length)];
+  }
+  if (!text) return prev;
+
+  const entry: DiaryEntry = {
+    id: `diary-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: formatDiaryTime(),
+    eventType,
+    text,
+  };
+
+  return {
+    ...prev,
+    diary: [entry, ...prev.diary].slice(0, MAX_DIARY_ENTRIES),
+    hasUnreadDiary: isDiaryOpen ? prev.hasUnreadDiary : true,
+  };
+}
+
+function applyWeightMilestoneDiary(
+  prev: HamsterSaveState,
+  nextWeight: number,
+  isDiaryOpen: boolean
+): HamsterSaveState {
+  let updated = prev;
+  for (const m of WEIGHT_MILESTONES) {
+    if (nextWeight >= m && !updated.reachedMilestones.includes(m)) {
+      updated = {
+        ...updated,
+        reachedMilestones: [...updated.reachedMilestones, m],
+      };
+      const copy = WEIGHT_DIARY_COPY[m];
+      if (copy) {
+        updated = appendDiaryToState(updated, 'WEIGHT', isDiaryOpen, copy);
+      }
+    }
+  }
+  return updated;
 }
 
 /** Sprout-Lands style 10-tick segmented pixel meter */
@@ -168,6 +240,7 @@ export default function App() {
   const [gameState, setGameState] = useState<HamsterSaveState>(() => loadGameState());
   const [showAdoption, setShowAdoption] = useState<boolean>(() => !loadGameState().adopted);
   const [showShop, setShowShop] = useState<boolean>(false);
+  const [showDiary, setShowDiary] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
   const [cursorMode, setCursorMode] = useState<'default' | 'pointer'>('default');
@@ -177,8 +250,13 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<HamsterSaveState>(gameState);
   stateRef.current = gameState;
+  const showDiaryRef = useRef<boolean>(showDiary);
+  showDiaryRef.current = showDiary;
 
   const lastPetRewardAtRef = useRef<number>(0);
+  const petCountRef = useRef<number>(0);
+  const lastPlayerInteractionAtRef = useRef<number>(performance.now());
+  const nextBurrowIdleThresholdRef = useRef<number>(15000 + Math.random() * 5000);
   const toastTimerRef = useRef<number | null>(null);
   const wheelEndTimerRef = useRef<number | null>(null);
   const pendingActionRef = useRef<PendingTargetAction>('NONE');
@@ -297,11 +375,13 @@ export default function App() {
         if (prev.hunger < 60 || prev.thirst < 60 || prev.cleanliness < 60) {
           return prev;
         }
-        return {
+        const nextWeight = clamp(prev.weight + 1, MIN_WEIGHT, MAX_WEIGHT);
+        const updated = {
           ...prev,
-          weight: clamp(prev.weight + 1, MIN_WEIGHT, MAX_WEIGHT),
+          weight: nextWeight,
           coins: prev.coins + coinGain,
         };
+        return applyWeightMilestoneDiary(updated, nextWeight, showDiaryRef.current);
       });
 
       const h = hamsterRef.current;
@@ -450,13 +530,13 @@ export default function App() {
         if (h.action === 'GROOMING') {
           h.lastRoutineParticleAt = now;
           pushFeedback('NOTE', '', '#FF8A8A', h.u + 0.3, h.v - 0.2, 18);
-        } else if (h.action === 'NAPPING') {
+        } else if (h.action === 'NAPPING' || h.action === 'BURROW_NAP') {
           h.lastRoutineParticleAt = now;
           pushFeedback(
             'ZZZ',
             Math.random() < 0.5 ? 'Z' : 'z',
             '#FFF5D6',
-            h.u,
+            h.u + (h.action === 'BURROW_NAP' ? 0.25 : 0),
             h.v,
             17
           );
@@ -499,7 +579,9 @@ export default function App() {
         h.action === 'SNIFFING' ||
         h.action === 'NAPPING' ||
         h.action === 'WINDOW_GAZING' ||
-        h.action === 'SAND_BATHING'
+        h.action === 'SAND_BATHING' ||
+        h.action === 'BURROW_NAP' ||
+        h.action === 'SURPRISED_ROLL'
       ) {
         if (now >= h.actionUntil) {
           if (h.action === 'SAND_BATHING') {
@@ -509,6 +591,9 @@ export default function App() {
             h.targetV = 2.8;
             h.squashY = 0.84;
             h.squashVel = 1.5;
+          } else if (h.action === 'SURPRISED_ROLL') {
+            h.squashY = 0.78;
+            h.squashVel = 1.8;
           }
           h.action = 'IDLE';
           h.nextIdleDecisionAt = now + 2000;
@@ -560,7 +645,7 @@ export default function App() {
             soundEngine.playSniff();
           } else if (pending === 'AUTO_WHEEL') {
             h.action = 'WHEEL';
-            h.actionUntil = now + 3000; // Cute 3-second autonomous wheel play!
+            h.actionUntil = now + 3000;
           } else if (pending === 'AUTO_NAP') {
             h.action = 'NAPPING';
             h.actionUntil = now + 4400;
@@ -576,10 +661,29 @@ export default function App() {
             h.squashY = 0.82;
             h.squashVel = 1.6;
             soundEngine.playSandBath();
+          } else if (pending === 'AUTO_BURROW') {
+            h.action = 'BURROW_NAP';
+            h.actionUntil = now + 10000;
+            h.lastRoutineParticleAt = now - 600;
+            // Reset idle threshold so it won't immediately burrow twice in a row
+            lastPlayerInteractionAtRef.current = now;
+            nextBurrowIdleThresholdRef.current = 15000 + Math.random() * 5000;
           } else {
             h.action = 'IDLE';
-            // Autonomous daily-routine brain triggers every 8~15s when idle
-            if (cur.adopted && now >= h.nextRoutineAt) {
+            // Check Bedding Nap "Butt-Out" Easter Egg (hunger>=50, thirst>=50, 15~20s no player action)
+            if (
+              cur.adopted &&
+              cur.hunger >= 50 &&
+              cur.thirst >= 50 &&
+              now - lastPlayerInteractionAtRef.current >= nextBurrowIdleThresholdRef.current
+            ) {
+              h.action = 'WALKING';
+              h.targetU = BURROW_NAP_SPOT.u;
+              h.targetV = BURROW_NAP_SPOT.v;
+              pendingActionRef.current = 'AUTO_BURROW';
+              lastPlayerInteractionAtRef.current = now;
+              nextBurrowIdleThresholdRef.current = 15000 + Math.random() * 5000;
+            } else if (cur.adopted && now >= h.nextRoutineAt) {
               triggerAutonomousRoutine(now, cur, h);
             } else if (now >= h.nextIdleDecisionAt) {
               if (Math.random() < 0.6) {
@@ -633,7 +737,13 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, [pushFeedback]);
 
+  const markPlayerInteracted = useCallback(() => {
+    lastPlayerInteractionAtRef.current = performance.now();
+    nextBurrowIdleThresholdRef.current = 15000 + Math.random() * 5000;
+  }, []);
+
   const handleFeed = () => {
+    markPlayerInteracted();
     if (isWheelRunning) {
       showToastMessage('小仓鼠正在跑轮上狂奔呢，等它跑完再喂吧~');
       return;
@@ -645,12 +755,21 @@ export default function App() {
     }
 
     soundEngine.playEat();
-    setGameState((prev) => ({
-      ...prev,
-      hunger: clamp(prev.hunger + 20, 0, 100),
-      weight: clamp(prev.weight + 2, MIN_WEIGHT, MAX_WEIGHT),
-      coins: prev.coins + 5,
-    }));
+    setGameState((prev) => {
+      const nextHunger = clamp(prev.hunger + 20, 0, 100);
+      const nextWeight = clamp(prev.weight + 2, MIN_WEIGHT, MAX_WEIGHT);
+      let next: HamsterSaveState = {
+        ...prev,
+        hunger: nextHunger,
+        weight: nextWeight,
+        coins: prev.coins + 5,
+      };
+      next = applyWeightMilestoneDiary(next, nextWeight, showDiaryRef.current);
+      if (nextHunger >= 90 && (prev.hunger < 90 || prev.diary[0]?.eventType !== 'FULL_MEAL')) {
+        next = appendDiaryToState(next, 'FULL_MEAL', showDiaryRef.current);
+      }
+      return next;
+    });
 
     const h = hamsterRef.current;
     if (h.action === 'SAND_BATHING') {
@@ -670,6 +789,7 @@ export default function App() {
   };
 
   const handleWater = () => {
+    markPlayerInteracted();
     if (isWheelRunning) {
       showToastMessage('小仓鼠正在跑轮上狂奔呢，等它停下来再喝水吧~');
       return;
@@ -711,6 +831,7 @@ export default function App() {
   };
 
   const handleWheel = () => {
+    markPlayerInteracted();
     if (isWheelRunning) {
       showToastMessage(`${gameState.name}正在全力冲刺中！`);
       return;
@@ -733,12 +854,15 @@ export default function App() {
     wheelEndTimerRef.current = window.setTimeout(() => {
       setIsWheelRunning(false);
       soundEngine.playWheelFinish();
-      setGameState((prev) => ({
-        ...prev,
-        hunger: clamp(prev.hunger - 6, 0, 100),
-        thirst: clamp(prev.thirst - 8, 0, 100),
-        coins: prev.coins + 15,
-      }));
+      setGameState((prev) => {
+        const next: HamsterSaveState = {
+          ...prev,
+          hunger: clamp(prev.hunger - 6, 0, 100),
+          thirst: clamp(prev.thirst - 8, 0, 100),
+          coins: prev.coins + 15,
+        };
+        return appendDiaryToState(next, 'WHEEL', showDiaryRef.current);
+      });
       pushFeedback('COIN', '+15', '#FFD447', 2.8, 3.2, 24);
       pushFeedback('FLOWER', '', '#FF9EBB', 2.5, 3.0, 20);
       showToastMessage('跑轮冲刺完成！获得 15 金币！');
@@ -812,6 +936,7 @@ export default function App() {
   };
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    markPlayerInteracted();
     const coords = getCanvasCoords(e);
     if (!coords) return;
     const hit = hitTestScene(coords.px, coords.py);
@@ -819,23 +944,58 @@ export default function App() {
     if (hit.type === 'HAMSTER') {
       const h = hamsterRef.current;
       const now = performance.now();
+
+      // Special Easter Egg: Poking the exposed sleeping butt in BURROW_NAP!
+      if (h.action === 'BURROW_NAP') {
+        h.action = 'SURPRISED_ROLL';
+        h.actionUntil = now + 1150;
+        h.squashY = 1.18;
+        h.squashVel = -1.5;
+        h.nextRoutineAt = now + 9000;
+
+        soundEngine.playStartledBoing();
+        pushFeedback('EXCLAMATION', '!', '#FF5C5C', h.u, h.v, 22);
+        pushFeedback('COIN', '+3', '#FFD447', h.u + 0.4, h.v, 28);
+
+        setGameState((prev) => {
+          const next = {
+            ...prev,
+            coins: prev.coins + 3,
+          };
+          return appendDiaryToState(next, 'POKE_BUTT', showDiaryRef.current);
+        });
+        showToastMessage(`呀！戳到${gameState.name}的小屁屁啦，吓得滚成球！赔偿 +3 金币~`);
+        return;
+      }
+
       h.squashY = 0.72;
       h.squashVel = 2.4;
-      if (h.action !== 'WHEEL' && h.action !== 'SAND_BATHING') {
+      if (h.action !== 'WHEEL' && h.action !== 'SAND_BATHING' && h.action !== 'SURPRISED_ROLL') {
         h.action = 'PETTED';
         h.actionUntil = now + 1300;
       }
       soundEngine.playPet();
       pushFeedback('HEART', '', '#FF6B8B', h.u, h.v, 18);
 
+      petCountRef.current += 1;
+      const shouldWritePetDiary = petCountRef.current % 3 === 0;
+
       if (now - lastPetRewardAtRef.current >= PET_COOLDOWN_MS) {
         lastPetRewardAtRef.current = now;
-        setGameState((prev) => ({
-          ...prev,
-          coins: prev.coins + 2,
-        }));
+        setGameState((prev) => {
+          const next = {
+            ...prev,
+            coins: prev.coins + 2,
+          };
+          return shouldWritePetDiary
+            ? appendDiaryToState(next, 'PET', showDiaryRef.current)
+            : next;
+        });
         pushFeedback('COIN', '+2', '#FFD447', h.u + 0.4, h.v, 24);
       } else {
+        if (shouldWritePetDiary) {
+          setGameState((prev) => appendDiaryToState(prev, 'PET', showDiaryRef.current));
+        }
         const remainSec = Math.ceil(
           (PET_COOLDOWN_MS - (now - lastPetRewardAtRef.current)) / 1000
         );
@@ -849,12 +1009,15 @@ export default function App() {
       soundEngine.playClean();
       setGameState((prev) => {
         if (!prev.litter.some((l) => l.id === targetId)) return prev;
-        return {
+        const next: HamsterSaveState = {
           ...prev,
           litter: prev.litter.filter((l) => l.id !== targetId),
           cleanliness: clamp(prev.cleanliness + 20, 0, 100),
           coins: prev.coins + 10,
         };
+        return prev.diary[0]?.eventType !== 'CLEAN'
+          ? appendDiaryToState(next, 'CLEAN', showDiaryRef.current)
+          : next;
       });
       pushFeedback('COIN', '+10', '#FFD447', hit.item.u, hit.item.v, 14);
       pushFeedback('FLOWER', '', '#88D498', hit.item.u, hit.item.v, 10);
@@ -1078,6 +1241,31 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                markPlayerInteracted();
+                soundEngine.playClick();
+                setShowDiary(true);
+                setGameState((prev) =>
+                  prev.hasUnreadDiary ? { ...prev, hasUnreadDiary: false } : prev
+                );
+              }}
+              aria-label="打开仓鼠秘密日记本"
+              title="仓鼠秘密日记本"
+              className="pixel-biscuit-btn relative flex items-center gap-1.5 px-2 py-0.5 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <PixelDiaryIcon className="w-4 h-4" />
+              <span>日记本</span>
+              {gameState.hasUnreadDiary && (
+                <span
+                  aria-label="有未读日记"
+                  className="absolute -top-2 -right-2 w-2.5 h-2.5 bg-[#E54848] border border-[#5E3A24] animate-bounce"
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                markPlayerInteracted();
                 soundEngine.playClick();
                 setShowShop(true);
               }}
@@ -1090,6 +1278,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                markPlayerInteracted();
                 soundEngine.playClick();
                 setShowAdoption(true);
               }}
@@ -1262,6 +1451,14 @@ export default function App() {
         onBuyAndEquip={handleBuyAndEquip}
         onEquipOrToggle={handleEquipOrToggle}
         onClose={() => setShowShop(false)}
+      />
+
+      <DiaryModal
+        isOpen={showDiary}
+        hamsterName={gameState.name}
+        breed={gameState.breed}
+        entries={gameState.diary}
+        onClose={() => setShowDiary(false)}
       />
     </div>
   );

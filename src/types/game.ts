@@ -41,7 +41,60 @@ export type HamsterAction =
   | 'SNIFFING'
   | 'NAPPING'
   | 'WINDOW_GAZING'
-  | 'SAND_BATHING';
+  | 'SAND_BATHING'
+  | 'BURROW_NAP'
+  | 'SURPRISED_ROLL';
+
+export type DiaryEventType =
+  | 'PET'
+  | 'WEIGHT'
+  | 'FULL_MEAL'
+  | 'WHEEL'
+  | 'CLEAN'
+  | 'POKE_BUTT';
+
+export interface DiaryEntry {
+  id: string;
+  timestamp: string;
+  eventType: DiaryEventType;
+  text: string;
+}
+
+export const DIARY_COPY_POOL: Record<
+  Exclude<DiaryEventType, 'WEIGHT'>,
+  string[]
+> = {
+  PET: [
+    '今天主人一直戳我屁股，看在给了我瓜子的份上原谅 ta 啦。',
+    '被摸得好舒服，本鼠鼠差点舒服得化成一滩水……',
+    '主人的手指暖呼呼的，再多揉两下本鼠圆滚滚的腮帮子吧~',
+  ],
+  FULL_MEAL: [
+    '两颊塞得满满当当，做仓鼠最幸福的时刻莫过于此~',
+    '咔嚓咔嚓炫完一大碗香瓜子，今天也是幸福的干饭鼠！',
+  ],
+  WHEEL: [
+    '在跑轮上跑出残影！今天本鼠鼠也是运动健将！',
+    '呼哧呼哧跑完一万步，感觉待会可以再多啃两颗瓜子！',
+  ],
+  CLEAN: [
+    '臭粑粑被悄悄清理走啦，我的小窝又香喷喷了。',
+    '垫料被收拾得干干净净，本鼠鼠可以安心打滚啦~',
+  ],
+  POKE_BUTT: [
+    '偷偷睡个午觉还被戳屁股，吓得我胡须都抖了三下！(╬ﾟдﾟ)',
+    '哼！竟然偷袭本鼠埋在垫料里的小屁屁，收下赔偿金币才原谅你！',
+  ],
+};
+
+export const WEIGHT_MILESTONES = [50, 80, 100, 120] as const;
+
+export const WEIGHT_DIARY_COPY: Record<number, string> = {
+  50: '体重突破 50g 啦！圆滚滚小饭团形态正式达成！',
+  80: '体重突破 80g 啦！我觉得自己现在像一块香喷喷的糯米糍！',
+  100: '今天上秤居然 100g 了……我不是胖，我只是毛茸茸的！',
+  120: '120g 豪宅年糕饼诞生！地心引力已经开始偏爱本鼠了！',
+};
 
 export interface BreedPalette {
   id: HamsterBreedId;
@@ -253,7 +306,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     previewColors: ['#F0B24D', '#FFD882', '#C27A2C', '#FFF5D9'],
   },
 
-  // 4. 地板玩具与摆件 (6款，买完后可同时摆在房间不同角落！)
+  // 4. 地板玩具与摆件 (6款)
   {
     id: 'WOOD_HOUSE',
     category: 'toy',
@@ -333,6 +386,9 @@ export interface HamsterSaveState {
   ownedBottles: BottleId[];
   ownedToys: FloorToyId[];
   equipped: EquippedDecor;
+  diary: DiaryEntry[];
+  hasUnreadDiary: boolean;
+  reachedMilestones: number[];
 }
 
 export interface FloatingFeedback {
@@ -343,7 +399,15 @@ export interface FloatingFeedback {
   v: number;
   z: number;
   createdAt: number;
-  kind: 'TEXT' | 'HEART' | 'FLOWER' | 'COIN' | 'NOTE' | 'ZZZ' | 'SAND';
+  kind:
+    | 'TEXT'
+    | 'HEART'
+    | 'FLOWER'
+    | 'COIN'
+    | 'NOTE'
+    | 'ZZZ'
+    | 'SAND'
+    | 'EXCLAMATION';
 }
 
 export const INITIAL_GAME_STATE: HamsterSaveState = {
@@ -366,10 +430,14 @@ export const INITIAL_GAME_STATE: HamsterSaveState = {
     bottle: 'CLASSIC_CLEAR',
     placedToys: ['WOOD_HOUSE'],
   },
+  diary: [],
+  hasUnreadDiary: false,
+  reachedMilestones: [],
 };
 
 export const MIN_WEIGHT = 20;
 export const MAX_WEIGHT = 130;
 export const MAX_LITTER = 5;
+export const MAX_DIARY_ENTRIES = 20;
 export const PET_COOLDOWN_MS = 5000;
 export const WHEEL_DURATION_MS = 5000;

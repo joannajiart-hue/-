@@ -2,6 +2,7 @@ import {
   FloorToyId,
   HamsterSaveState,
   INITIAL_GAME_STATE,
+  MAX_DIARY_ENTRIES,
   MAX_LITTER,
   MAX_WEIGHT,
   MIN_WEIGHT,
@@ -14,7 +15,7 @@ export function clamp(val: number, min: number, max: number): number {
 }
 
 /**
- * Load saved game from localStorage with seamless migration for older saves.
+ * Load saved game from localStorage with seamless migration.
  * IMPORTANT: Strictly freezes all stats while closed — NO offline time deduction!
  */
 export function loadGameState(): HamsterSaveState {
@@ -41,13 +42,20 @@ export function loadGameState(): HamsterSaveState {
         ? parsed.ownedToys
         : [...INITIAL_GAME_STATE.ownedToys];
 
-    // Migrate legacy single `equipped.toy` to `placedToys[]`
     let placedToys: FloorToyId[] = [...INITIAL_GAME_STATE.equipped.placedToys];
     if (Array.isArray(parsed.equipped?.placedToys)) {
       placedToys = parsed.equipped.placedToys;
     } else if (parsed.equipped?.toy) {
       placedToys = Array.from(new Set(['WOOD_HOUSE', parsed.equipped.toy]));
     }
+
+    const diary = Array.isArray(parsed.diary)
+      ? parsed.diary.slice(0, MAX_DIARY_ENTRIES)
+      : [];
+
+    const reachedMilestones = Array.isArray(parsed.reachedMilestones)
+      ? parsed.reachedMilestones
+      : [];
 
     return {
       adopted: Boolean(parsed.adopted),
@@ -107,6 +115,9 @@ export function loadGameState(): HamsterSaveState {
         bottle: parsed.equipped?.bottle ?? INITIAL_GAME_STATE.equipped.bottle,
         placedToys,
       },
+      diary,
+      hasUnreadDiary: Boolean(parsed.hasUnreadDiary),
+      reachedMilestones,
     };
   } catch {
     return { ...INITIAL_GAME_STATE };

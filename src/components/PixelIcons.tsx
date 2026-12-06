@@ -248,3 +248,34 @@ export const PixelSparkleIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' })
     <rect x="5" y="5" width="2" height="2" fill="#FFFDF2" />
   </svg>
 );
+
+/** 像素秘密日记本图标 */
+export const PixelDiaryIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`pixelated-canvas shrink-0 ${className}`}
+    aria-hidden="true"
+  >
+    {/* Outline */}
+    <rect x="3" y="1" width="10" height="1" fill="#5E3A24" />
+    <rect x="2" y="2" width="1" height="12" fill="#5E3A24" />
+    <rect x="13" y="2" width="1" height="12" fill="#5E3A24" />
+    <rect x="3" y="14" width="10" height="1" fill="#5E3A24" />
+    {/* Spine */}
+    <rect x="3" y="2" width="2" height="12" fill="#8C5938" />
+    <rect x="3" y="4" width="1" height="1" fill="#D5A678" />
+    <rect x="3" y="8" width="1" height="1" fill="#D5A678" />
+    <rect x="3" y="11" width="1" height="1" fill="#D5A678" />
+    {/* Kraft leather cover */}
+    <rect x="5" y="2" width="8" height="12" fill="#DDA970" />
+    <rect x="5" y="2" width="8" height="1" fill="#F3CFA0" />
+    {/* Cream label patch on cover */}
+    <rect x="6" y="4" width="6" height="5" fill="#FFF5E2" />
+    <rect x="7" y="5" width="4" height="1" fill="#9E6E47" />
+    <rect x="7" y="7" width="3" height="1" fill="#B88860" />
+    {/* Cute pink ribbon bookmark peeking bottom */}
+    <rect x="9" y="12" width="2" height="3" fill="#E86A7D" />
+    <rect x="9" y="14" width="1" height="1" fill="#C44D60" />
+  </svg>
+);

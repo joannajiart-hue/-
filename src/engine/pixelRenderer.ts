@@ -1170,6 +1170,94 @@ export function getHamsterDimensions(weight: number) {
   };
 }
 
+function drawBurrowedHamsterButt(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  state: RenderContextState
+) {
+  const palette = BREED_PALETTES[state.breed];
+  const { now, equipped, weight } = state;
+  const { fat, rx, ry } = getHamsterDimensions(weight);
+
+  // Rhythmic sleepy breathing expansion on the exposed butt
+  const breath = Math.sin(now * 0.0046) * 0.065;
+  const scaleY = 1 - breath;
+  const scaleX = 1 + breath * 0.85;
+
+  // Ruffled bedding colors matching active floor bedding
+  let moundDark = '#C4A87E';
+  let moundMid = '#E8D5B5';
+  let moundTop = '#FAF0DC';
+  if (equipped.bedding === 'MARSHMALLOW_PINK') {
+    moundDark = '#D99DB4';
+    moundMid = '#F7C9DA';
+    moundTop = '#FFF4F8';
+  } else if (equipped.bedding === 'MEADOW_GRASS') {
+    moundDark = '#7CA646';
+    moundMid = '#A7D16A';
+    moundTop = '#D1ED9A';
+  }
+
+  // Front buried bedding mound (where head & shoulders are tucked in)
+  px(ctx, sx - 12, sy - 4, moundDark, 14, 6);
+  px(ctx, sx - 11, sy - 6, moundMid, 12, 5);
+  px(ctx, sx - 9, sy - 7, moundTop, 8, 2);
+  px(ctx, sx - 13, sy - 2, moundMid, 4, 3);
+
+  // Plump exposed butt centered slightly back-right of the mound
+  const bx = sx + 2;
+  const by = sy;
+  const buttRx = (5.8 + fat * 3.8) * scaleX;
+  const buttRy = (5.4 + fat * 2.8) * scaleY;
+  const centerY = -buttRy + 1;
+
+  for (let py = -Math.ceil(buttRy * 2 + 2); py <= 1; py++) {
+    for (let pxOff = -Math.ceil(buttRx + 2); pxOff <= Math.ceil(buttRx + 2); pxOff++) {
+      const nx = pxOff / buttRx;
+      const ny = (py - centerY) / buttRy;
+      const distSq = nx * nx + ny * ny;
+      if (distSq > 1.16) continue;
+      if (distSq > 0.88 || ny > 0.92) {
+        px(ctx, bx + pxOff, by + py, palette.outline, 1, 1);
+        continue;
+      }
+
+      let col = palette.furMain;
+      if (ny < -0.45) col = palette.furHighlight;
+      else if (ny > 0.55) col = palette.bellyColor;
+      else if (ny > 0.35) col = palette.furShade;
+
+      // Dorsal stripe running down toward tail
+      if (palette.stripeColor && Math.abs(pxOff - 1) <= 1 && ny < 0.25) {
+        col = palette.stripeColor;
+      }
+
+      px(ctx, bx + pxOff, by + py, col, 1, 1);
+    }
+  }
+
+  // Tiny pink hind foot soles peeking at lower edge
+  px(ctx, bx - 4, by - 1, palette.earInner, 3, 2);
+  px(ctx, bx + 2, by - 1, palette.earInner, 3, 2);
+
+  // Stubby cute round pixel tail sticking up-right on the butt!
+  const tailX = Math.round(bx + buttRx * 0.55);
+  const tailY = Math.round(by - buttRy * 1.15);
+  px(ctx, tailX - 1, tailY - 2, palette.outline, 4, 4);
+  px(ctx, tailX, tailY - 1, palette.bellyColor, 2, 2);
+  px(ctx, tailX, tailY - 1, '#FFFFFF', 1, 1);
+
+  // Hover highlight indicator if player points at the butt
+  if (state.hoveredHamster) {
+    const b = getHamsterScreenBounds(state);
+    px(ctx, b.x, b.y, '#FFF7D6', 3, 1);
+    px(ctx, b.x, b.y, '#FFF7D6', 1, 3);
+    px(ctx, b.x + b.w - 3, b.y, '#FFF7D6', 3, 1);
+    px(ctx, b.x + b.w - 1, b.y, '#FFF7D6', 1, 3);
+  }
+}
+
 function drawPixelHamsterAtScreen(
   ctx: CanvasRenderingContext2D,
   sx: number,
@@ -1190,6 +1278,19 @@ function drawPixelHamsterAtScreen(
       ? Math.abs(Math.sin(hamster.walkFrame * 0.5)) * 1.5
       : 0;
 
+  let rollHop = 0;
+  let rollAngle = 0;
+  let rollProgress = 1;
+  if (hamster.action === 'SURPRISED_ROLL') {
+    rollProgress = Math.max(0, Math.min(1, 1 - (hamster.actionUntil - now) / 1150));
+    if (rollProgress < 0.72) {
+      rollHop = Math.sin((rollProgress / 0.72) * Math.PI) * 18;
+    } else {
+      rollHop = Math.abs(Math.sin(((rollProgress - 0.72) / 0.28) * Math.PI)) * 3;
+    }
+    rollAngle = rollProgress < 0.72 ? (rollProgress / 0.72) * Math.PI * 2 : 0;
+  }
+
   // Napping squishes softly flat onto bedding
   const napSquash = hamster.action === 'NAPPING' ? 0.12 : 0;
   const scaleY = Math.max(0.7, Math.min(1.25, hamster.squashY - breath - napSquash));
@@ -1207,9 +1308,11 @@ function drawPixelHamsterAtScreen(
     );
   }
 
-  const drawY = sy - hopBounce;
-  const totalH = Math.ceil((ry * 2 + 5) * scaleY);
-  const totalHalfW = Math.ceil((rx + mochiSpread + cheekBulge + 4) * scaleX);
+  const drawY = sy - hopBounce - rollHop;
+  const totalH = Math.ceil((ry * 2 + 5) * scaleY) + (rollAngle !== 0 ? 4 : 0);
+  const totalHalfW = Math.ceil((rx + mochiSpread + cheekBulge + 4) * scaleX) + (rollAngle !== 0 ? 4 : 0);
+  const cosR = Math.cos(-rollAngle);
+  const sinR = Math.sin(-rollAngle);
 
   const bodyCenterY = -ry;
   const sampleBody = (
@@ -1271,10 +1374,17 @@ function drawPixelHamsterAtScreen(
     return 'FUR';
   };
 
-  for (let py = -totalH; py <= 1; py++) {
+  for (let py = -totalH; py <= 2; py++) {
     for (let pxOff = -totalHalfW; pxOff <= totalHalfW; pxOff++) {
-      const lx = pxOff / scaleX;
-      const ly = py / scaleY;
+      let lx = pxOff / scaleX;
+      let ly = py / scaleY;
+      if (rollAngle !== 0) {
+        const dy = ly - bodyCenterY;
+        const rlx = lx * cosR - dy * sinR;
+        const rly = lx * sinR + dy * cosR + bodyCenterY;
+        lx = rlx;
+        ly = rly;
+      }
       const cell = sampleBody(lx, ly);
       if (cell === 'NONE') continue;
 
@@ -1287,6 +1397,11 @@ function drawPixelHamsterAtScreen(
 
       px(ctx, sx + pxOff, drawY + py, color, 1, 1);
     }
+  }
+
+  // Skip upright face/ears during mid-air spin, show shy blushing face upon landing!
+  if (rollAngle !== 0 && rollProgress < 0.72) {
+    return;
   }
 
   // Ears
@@ -1314,11 +1429,20 @@ function drawPixelHamsterAtScreen(
   const eyeSpread = Math.max(3, Math.round((2.6 + fat * 1.0) * scaleX));
   const isBlinking = now < hamster.blinkUntil;
 
-  // Rosy cheeks
-  px(ctx, faceCenterX - eyeSpread - 2, eyeY + 2, palette.blush, 2, 1);
-  px(ctx, faceCenterX + eyeSpread + 1, eyeY + 2, palette.blush, 2, 1);
+  // Rosy cheeks (extra bright wide blush when surprised/shy!)
+  if (hamster.action === 'SURPRISED_ROLL') {
+    px(ctx, faceCenterX - eyeSpread - 3, eyeY + 2, '#FF8DA1', 3, 2);
+    px(ctx, faceCenterX + eyeSpread + 1, eyeY + 2, '#FF8DA1', 3, 2);
+  } else {
+    px(ctx, faceCenterX - eyeSpread - 2, eyeY + 2, palette.blush, 2, 1);
+    px(ctx, faceCenterX + eyeSpread + 1, eyeY + 2, palette.blush, 2, 1);
+  }
 
-  if (hamster.action === 'PETTED' || hamster.action === 'SAND_BATHING') {
+  if (
+    hamster.action === 'PETTED' ||
+    hamster.action === 'SAND_BATHING' ||
+    hamster.action === 'SURPRISED_ROLL'
+  ) {
     px(ctx, faceCenterX - eyeSpread - 1, eyeY, palette.eye, 2, 1);
     px(ctx, faceCenterX - eyeSpread, eyeY - 1, palette.eye, 1, 1);
     px(ctx, faceCenterX + eyeSpread, eyeY, palette.eye, 2, 1);
@@ -1463,6 +1587,18 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
     return;
   }
 
+  if (item.kind === 'EXCLAMATION') {
+    // Crisp red & cream pixel exclamation mark (!)
+    const x = p.x;
+    const y = p.y;
+    px(ctx, x - 1, y - 7, '#5E3A24', 4, 6);
+    px(ctx, x, y - 6, '#FF5C5C', 2, 4);
+    px(ctx, x, y - 6, '#FFA3A3', 1, 2);
+    px(ctx, x - 1, y, '#5E3A24', 4, 3);
+    px(ctx, x, y + 1, '#FF5C5C', 2, 1);
+    return;
+  }
+
   if (item.kind === 'COIN') {
     px(ctx, p.x - 8, p.y - 4, '#8B5E1A', 5, 6);
     px(ctx, p.x - 7, p.y - 3, '#FFD447', 3, 4);
@@ -1589,13 +1725,17 @@ export function renderMansionScene(
       depth: state.hamster.u + state.hamster.v,
       draw: () => {
         const p = isoToScreen(state.hamster.u, state.hamster.v, 0);
-        drawPixelHamsterAtScreen(ctx, p.x, p.y, state, false);
-        if (state.hoveredHamster) {
-          const b = getHamsterScreenBounds(state);
-          px(ctx, b.x, b.y, '#FFF7D6', 3, 1);
-          px(ctx, b.x, b.y, '#FFF7D6', 1, 3);
-          px(ctx, b.x + b.w - 3, b.y, '#FFF7D6', 3, 1);
-          px(ctx, b.x + b.w - 1, b.y, '#FFF7D6', 1, 3);
+        if (state.hamster.action === 'BURROW_NAP') {
+          drawBurrowedHamsterButt(ctx, p.x, p.y, state);
+        } else {
+          drawPixelHamsterAtScreen(ctx, p.x, p.y, state, false);
+          if (state.hoveredHamster) {
+            const b = getHamsterScreenBounds(state);
+            px(ctx, b.x, b.y, '#FFF7D6', 3, 1);
+            px(ctx, b.x, b.y, '#FFF7D6', 1, 3);
+            px(ctx, b.x + b.w - 3, b.y, '#FFF7D6', 3, 1);
+            px(ctx, b.x + b.w - 1, b.y, '#FFF7D6', 1, 3);
+          }
         }
       },
     });

@@ -137,6 +137,11 @@ class PixelAudioEngine {
     this.playTone(540, 0.04, 'sine', 0.03, 0, 620);
     this.playTone(580, 0.04, 'sine', 0.03, 0.09, 650);
   }
+
+  public playStartledBoing() {
+    this.playTone(420, 0.09, 'triangle', 0.08, 0, 1080);
+    this.playTone(880, 0.08, 'sine', 0.06, 0.08, 1240);
+  }
 }
 
 export const soundEngine = new PixelAudioEngine();
