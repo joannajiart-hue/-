@@ -1,4 +1,5 @@
 import {
+  FloorToyId,
   HamsterSaveState,
   INITIAL_GAME_STATE,
   MAX_LITTER,
@@ -13,30 +14,59 @@ export function clamp(val: number, min: number, max: number): number {
 }
 
 /**
- * Load saved game from localStorage.
- * IMPORTANT: Strictly freezes all stats while closed — NO offline time deduction or progression!
+ * Load saved game from localStorage with seamless migration for older saves.
+ * IMPORTANT: Strictly freezes all stats while closed — NO offline time deduction!
  */
 export function loadGameState(): HamsterSaveState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...INITIAL_GAME_STATE };
 
-    const parsed = JSON.parse(raw) as Partial<HamsterSaveState>;
+    const parsed = JSON.parse(raw) as Partial<HamsterSaveState> & {
+      equipped?: {
+        wallpaper?: HamsterSaveState['equipped']['wallpaper'];
+        bedding?: HamsterSaveState['equipped']['bedding'];
+        bottle?: HamsterSaveState['equipped']['bottle'];
+        toy?: FloorToyId;
+        placedToys?: FloorToyId[];
+      };
+    };
+
     const litter = Array.isArray(parsed.litter)
       ? parsed.litter.slice(0, MAX_LITTER)
       : [];
 
+    const ownedToys: FloorToyId[] =
+      Array.isArray(parsed.ownedToys) && parsed.ownedToys.length > 0
+        ? parsed.ownedToys
+        : [...INITIAL_GAME_STATE.ownedToys];
+
+    // Migrate legacy single `equipped.toy` to `placedToys[]`
+    let placedToys: FloorToyId[] = [...INITIAL_GAME_STATE.equipped.placedToys];
+    if (Array.isArray(parsed.equipped?.placedToys)) {
+      placedToys = parsed.equipped.placedToys;
+    } else if (parsed.equipped?.toy) {
+      placedToys = Array.from(new Set(['WOOD_HOUSE', parsed.equipped.toy]));
+    }
+
     return {
       adopted: Boolean(parsed.adopted),
-      name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : '团子',
+      name:
+        typeof parsed.name === 'string' && parsed.name.trim()
+          ? parsed.name
+          : '团子',
       breed: parsed.breed ?? INITIAL_GAME_STATE.breed,
       hunger: clamp(
-        typeof parsed.hunger === 'number' ? parsed.hunger : INITIAL_GAME_STATE.hunger,
+        typeof parsed.hunger === 'number'
+          ? parsed.hunger
+          : INITIAL_GAME_STATE.hunger,
         0,
         100
       ),
       thirst: clamp(
-        typeof parsed.thirst === 'number' ? parsed.thirst : INITIAL_GAME_STATE.thirst,
+        typeof parsed.thirst === 'number'
+          ? parsed.thirst
+          : INITIAL_GAME_STATE.thirst,
         0,
         100
       ),
@@ -48,7 +78,9 @@ export function loadGameState(): HamsterSaveState {
         100
       ),
       weight: clamp(
-        typeof parsed.weight === 'number' ? parsed.weight : INITIAL_GAME_STATE.weight,
+        typeof parsed.weight === 'number'
+          ? parsed.weight
+          : INITIAL_GAME_STATE.weight,
         MIN_WEIGHT,
         MAX_WEIGHT
       ),
@@ -58,18 +90,22 @@ export function loadGameState(): HamsterSaveState {
         Array.isArray(parsed.ownedWallpapers) && parsed.ownedWallpapers.length > 0
           ? parsed.ownedWallpapers
           : [...INITIAL_GAME_STATE.ownedWallpapers],
+      ownedBeddings:
+        Array.isArray(parsed.ownedBeddings) && parsed.ownedBeddings.length > 0
+          ? parsed.ownedBeddings
+          : [...INITIAL_GAME_STATE.ownedBeddings],
       ownedBottles:
         Array.isArray(parsed.ownedBottles) && parsed.ownedBottles.length > 0
           ? parsed.ownedBottles
           : [...INITIAL_GAME_STATE.ownedBottles],
-      ownedToys:
-        Array.isArray(parsed.ownedToys) && parsed.ownedToys.length > 0
-          ? parsed.ownedToys
-          : [...INITIAL_GAME_STATE.ownedToys],
+      ownedToys,
       equipped: {
-        wallpaper: parsed.equipped?.wallpaper ?? INITIAL_GAME_STATE.equipped.wallpaper,
+        wallpaper:
+          parsed.equipped?.wallpaper ?? INITIAL_GAME_STATE.equipped.wallpaper,
+        bedding:
+          parsed.equipped?.bedding ?? INITIAL_GAME_STATE.equipped.bedding,
         bottle: parsed.equipped?.bottle ?? INITIAL_GAME_STATE.equipped.bottle,
-        toy: parsed.equipped?.toy ?? INITIAL_GAME_STATE.equipped.toy,
+        placedToys,
       },
     };
   } catch {

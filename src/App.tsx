@@ -21,10 +21,12 @@ import {
   screenToIsoFloor,
 } from './engine/pixelRenderer';
 import {
+  BeddingId,
   BottleId,
   BREED_PALETTES,
   FloatingFeedback,
   FloorToyId,
+  HamsterAction,
   HamsterBreedId,
   HamsterSaveState,
   INITIAL_GAME_STATE,
@@ -40,23 +42,77 @@ import {
 import { soundEngine } from './utils/sound';
 import { clamp, loadGameState, saveGameState } from './utils/storage';
 
-const FOOD_BOWL_STAND = { u: 6.3, v: 6.9 };
+const FOOD_BOWL_STAND = { u: 6.5, v: 6.9 };
 const WATER_BOTTLE_STAND = { u: 5.4, v: 1.45 };
-const WHEEL_SPOT = { u: 2.1, v: 2.2 };
+const WHEEL_SPOT = { u: 2.1, v: 2.0 };
+const HOUSE_NAP_SPOT = { u: 2.7, v: 7.4 };
+const WINDOW_GAZE_SPOT = { u: 1.3, v: 4.8 };
+const SAND_BATH_SPOT = { u: 7.6, v: 2.3 };
+
+type PendingTargetAction =
+  | 'NONE'
+  | 'EAT'
+  | 'DRINK'
+  | 'WHEEL_PLAYER'
+  | 'AUTO_DRINK'
+  | 'AUTO_SNIFF'
+  | 'AUTO_WHEEL'
+  | 'AUTO_NAP'
+  | 'AUTO_WINDOW'
+  | 'AUTO_SANDBATH';
 
 function randomWalkableSpot(): { u: number; v: number } {
-  for (let attempt = 0; attempt < 15; attempt++) {
+  for (let attempt = 0; attempt < 20; attempt++) {
     const u = 1.6 + Math.random() * 6.8;
     const v = 1.6 + Math.random() * 6.8;
-    const nearWheel = Math.hypot(u - 2.1, v - 2.2) < 1.5;
-    const nearHouse = Math.hypot(u - 1.9, v - 7.3) < 1.7;
-    const nearBowl = Math.hypot(u - 7.4, v - 6.8) < 1.4;
-    const nearPlanter = Math.hypot(u - 4.5, v - 8.4) < 1.3;
-    if (!nearWheel && !nearHouse && !nearBowl && !nearPlanter) {
+    const nearWheel = Math.hypot(u - 2.1, v - 2.0) < 1.5;
+    const nearHouse = Math.hypot(u - 1.8, v - 7.6) < 1.7;
+    const nearBowl = Math.hypot(u - 7.6, v - 6.9) < 1.5;
+    const nearSand = Math.hypot(u - 7.6, v - 2.3) < 1.5;
+    const nearSeesaw = Math.hypot(u - 5.3, v - 4.6) < 1.3;
+    const nearBridge = Math.hypot(u - 3.6, v - 5.6) < 1.3;
+    const nearPot = Math.hypot(u - 4.7, v - 8.6) < 1.3;
+    if (
+      !nearWheel &&
+      !nearHouse &&
+      !nearBowl &&
+      !nearSand &&
+      !nearSeesaw &&
+      !nearBridge &&
+      !nearPot
+    ) {
       return { u, v };
     }
   }
-  return { u: 4.8, v: 4.8 };
+  return { u: 4.5, v: 3.4 };
+}
+
+function getRoutineStatusText(action: HamsterAction): string {
+  switch (action) {
+    case 'GROOMING':
+      return '搓脸洗脸中 ♪';
+    case 'NAPPING':
+      return '窝门口打盹 Zzz';
+    case 'WINDOW_GAZING':
+      return '窗边晒太阳发呆';
+    case 'SAND_BATHING':
+      return '浴沙打滚洗澡中';
+    case 'SNIFFING':
+      return '食盆边嗅一嗅';
+    case 'EATING':
+      return '捧着瓜子咔嚓吃';
+    case 'DRINKING':
+      return '水壶边咕嘟喝水';
+    case 'WHEEL':
+      return '跑轮狂奔玩耍中';
+    case 'PETTED':
+      return '被摸摸好开心';
+    case 'WALKING':
+      return '豪宅溜达散步中';
+    case 'IDLE':
+    default:
+      return '软糯发呆中';
+  }
 }
 
 /** Sprout-Lands style 10-tick segmented pixel meter */
@@ -116,6 +172,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [cursorMode, setCursorMode] = useState<'default' | 'pointer'>('default');
   const [isWheelRunning, setIsWheelRunning] = useState<boolean>(false);
+  const [routineLabel, setRoutineLabel] = useState<string>('软糯发呆中');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<HamsterSaveState>(gameState);
@@ -124,13 +181,14 @@ export default function App() {
   const lastPetRewardAtRef = useRef<number>(0);
   const toastTimerRef = useRef<number | null>(null);
   const wheelEndTimerRef = useRef<number | null>(null);
-  const pendingActionRef = useRef<'NONE' | 'EAT' | 'DRINK' | 'WHEEL'>('NONE');
+  const pendingActionRef = useRef<PendingTargetAction>('NONE');
+  const lastDisplayedActionRef = useRef<HamsterAction>('IDLE');
 
   const hamsterRef = useRef<HamsterRuntime>({
-    u: 4.8,
-    v: 5.2,
-    targetU: 4.8,
-    targetV: 5.2,
+    u: 4.6,
+    v: 3.6,
+    targetU: 4.6,
+    targetV: 3.6,
     facing: 1,
     action: 'IDLE',
     actionUntil: 0,
@@ -139,7 +197,9 @@ export default function App() {
     squashVel: 0,
     wheelAngle: 0,
     lastHappyParticleAt: 0,
-    nextIdleDecisionAt: performance.now() + 2000,
+    lastRoutineParticleAt: 0,
+    nextIdleDecisionAt: performance.now() + 2200,
+    nextRoutineAt: performance.now() + 8500,
     blinkUntil: 0,
     nextBlinkAt: performance.now() + 2500,
   });
@@ -268,11 +328,81 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [gameState.adopted]);
 
-  // Main 60fps animation & hamster AI loop
+  // Main 60fps animation & autonomous hamster daily-routine brain loop
   useEffect(() => {
     let rafId = 0;
     let prevTime = performance.now();
     let lastWheelTick = 0;
+
+    const triggerAutonomousRoutine = (now: number, cur: HamsterSaveState, h: HamsterRuntime) => {
+      const isNeglected =
+        cur.hunger < 30 || cur.thirst < 30 || cur.cleanliness <= 40;
+      const placed = cur.equipped.placedToys;
+
+      type RoutineChoice =
+        | 'GROOM'
+        | 'DRINK'
+        | 'SNIFF'
+        | 'WINDOW'
+        | 'WHEEL'
+        | 'NAP'
+        | 'SANDBATH';
+
+      const choices: RoutineChoice[] = ['GROOM', 'DRINK', 'SNIFF', 'WINDOW'];
+      if (!isNeglected) {
+        choices.push('WHEEL');
+        // Bias toward adorable grooming & props slightly
+        choices.push('GROOM');
+      }
+      if (placed.includes('WOOD_HOUSE')) {
+        choices.push('NAP');
+      }
+      if (placed.includes('SAND_BATH')) {
+        choices.push('SANDBATH', 'SANDBATH');
+      }
+
+      const pick = choices[Math.floor(Math.random() * choices.length)];
+      h.nextRoutineAt = now + 8000 + Math.random() * 7000;
+
+      if (pick === 'GROOM') {
+        h.action = 'GROOMING';
+        h.actionUntil = now + 3200;
+        h.squashY = 0.86;
+        h.squashVel = 1.2;
+        h.lastRoutineParticleAt = now - 700;
+        soundEngine.playGroom();
+      } else if (pick === 'DRINK') {
+        h.action = 'WALKING';
+        h.targetU = WATER_BOTTLE_STAND.u;
+        h.targetV = WATER_BOTTLE_STAND.v;
+        pendingActionRef.current = 'AUTO_DRINK';
+      } else if (pick === 'SNIFF') {
+        h.action = 'WALKING';
+        h.targetU = FOOD_BOWL_STAND.u;
+        h.targetV = FOOD_BOWL_STAND.v;
+        pendingActionRef.current = 'AUTO_SNIFF';
+      } else if (pick === 'WINDOW') {
+        h.action = 'WALKING';
+        h.targetU = WINDOW_GAZE_SPOT.u;
+        h.targetV = WINDOW_GAZE_SPOT.v;
+        pendingActionRef.current = 'AUTO_WINDOW';
+      } else if (pick === 'WHEEL') {
+        h.action = 'WALKING';
+        h.targetU = WHEEL_SPOT.u;
+        h.targetV = WHEEL_SPOT.v;
+        pendingActionRef.current = 'AUTO_WHEEL';
+      } else if (pick === 'NAP') {
+        h.action = 'WALKING';
+        h.targetU = HOUSE_NAP_SPOT.u;
+        h.targetV = HOUSE_NAP_SPOT.v;
+        pendingActionRef.current = 'AUTO_NAP';
+      } else if (pick === 'SANDBATH') {
+        h.action = 'WALKING';
+        h.targetU = SAND_BATH_SPOT.u;
+        h.targetV = SAND_BATH_SPOT.v;
+        pendingActionRef.current = 'AUTO_SANDBATH';
+      }
+    };
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - prevTime) / 1000);
@@ -300,6 +430,7 @@ export default function App() {
       if (
         cur.adopted &&
         isHappy &&
+        h.action !== 'NAPPING' &&
         now - h.lastHappyParticleAt > 2600
       ) {
         h.lastHappyParticleAt = now;
@@ -312,6 +443,34 @@ export default function App() {
           h.v + (Math.random() - 0.5) * 0.7,
           17
         );
+      }
+
+      // Autonomous routine particles (notes, Zzz, sand puffs)
+      if (cur.adopted && now - h.lastRoutineParticleAt > 850) {
+        if (h.action === 'GROOMING') {
+          h.lastRoutineParticleAt = now;
+          pushFeedback('NOTE', '', '#FF8A8A', h.u + 0.3, h.v - 0.2, 18);
+        } else if (h.action === 'NAPPING') {
+          h.lastRoutineParticleAt = now;
+          pushFeedback(
+            'ZZZ',
+            Math.random() < 0.5 ? 'Z' : 'z',
+            '#FFF5D6',
+            h.u,
+            h.v,
+            17
+          );
+        } else if (h.action === 'SAND_BATHING') {
+          h.lastRoutineParticleAt = now - 250;
+          pushFeedback(
+            'SAND',
+            '',
+            '#FFF8E4',
+            h.u + (Math.random() - 0.5) * 0.6,
+            h.v + (Math.random() - 0.5) * 0.6,
+            10
+          );
+        }
       }
 
       if (h.action === 'WHEEL') {
@@ -329,16 +488,31 @@ export default function App() {
           h.targetV = 3.2;
           h.squashY = 0.8;
           h.squashVel = 1.6;
-          h.nextIdleDecisionAt = now + 1600;
+          h.nextIdleDecisionAt = now + 2200;
+          h.nextRoutineAt = now + 8000 + Math.random() * 7000;
         }
       } else if (
         h.action === 'EATING' ||
         h.action === 'DRINKING' ||
-        h.action === 'PETTED'
+        h.action === 'PETTED' ||
+        h.action === 'GROOMING' ||
+        h.action === 'SNIFFING' ||
+        h.action === 'NAPPING' ||
+        h.action === 'WINDOW_GAZING' ||
+        h.action === 'SAND_BATHING'
       ) {
         if (now >= h.actionUntil) {
+          if (h.action === 'SAND_BATHING') {
+            h.u = 6.4;
+            h.v = 2.8;
+            h.targetU = 6.4;
+            h.targetV = 2.8;
+            h.squashY = 0.84;
+            h.squashVel = 1.5;
+          }
           h.action = 'IDLE';
-          h.nextIdleDecisionAt = now + 1800;
+          h.nextIdleDecisionAt = now + 2000;
+          h.nextRoutineAt = now + 8000 + Math.random() * 7000;
         }
       } else {
         const dx = h.targetU - h.u;
@@ -347,7 +521,11 @@ export default function App() {
 
         if (dist > 0.08) {
           h.action = 'WALKING';
-          const baseSpeed = pendingActionRef.current !== 'NONE' ? 3.8 : isNeglected ? 0.9 : 1.75;
+          const isPlayerUrgent =
+            pendingActionRef.current === 'EAT' ||
+            pendingActionRef.current === 'DRINK' ||
+            pendingActionRef.current === 'WHEEL_PLAYER';
+          const baseSpeed = isPlayerUrgent ? 3.8 : isNeglected ? 0.9 : 1.75;
           const step = Math.min(dist, baseSpeed * dt);
           h.u += (dx / dist) * step;
           h.v += (dy / dist) * step;
@@ -360,38 +538,67 @@ export default function App() {
           h.u = h.targetU;
           h.v = h.targetV;
 
-          if (pendingActionRef.current === 'EAT') {
-            pendingActionRef.current = 'NONE';
+          const pending = pendingActionRef.current;
+          pendingActionRef.current = 'NONE';
+
+          if (pending === 'EAT') {
             h.action = 'EATING';
             h.actionUntil = now + 2600;
             h.facing = 1;
             h.squashY = 0.84;
             h.squashVel = 1.4;
-          } else if (pendingActionRef.current === 'DRINK') {
-            pendingActionRef.current = 'NONE';
+          } else if (pending === 'DRINK' || pending === 'AUTO_DRINK') {
             h.action = 'DRINKING';
-            h.actionUntil = now + 2500;
+            h.actionUntil = now + (pending === 'AUTO_DRINK' ? 2000 : 2500);
             h.facing = -1;
             h.squashY = 1.1;
             h.squashVel = -0.8;
-          } else if (pendingActionRef.current === 'WHEEL') {
-            pendingActionRef.current = 'NONE';
+          } else if (pending === 'AUTO_SNIFF') {
+            h.action = 'SNIFFING';
+            h.actionUntil = now + 2400;
+            h.facing = 1;
+            soundEngine.playSniff();
+          } else if (pending === 'AUTO_WHEEL') {
             h.action = 'WHEEL';
-            h.actionUntil = now + WHEEL_DURATION_MS;
+            h.actionUntil = now + 3000; // Cute 3-second autonomous wheel play!
+          } else if (pending === 'AUTO_NAP') {
+            h.action = 'NAPPING';
+            h.actionUntil = now + 4400;
+            h.facing = 1;
+            h.lastRoutineParticleAt = now - 500;
+          } else if (pending === 'AUTO_WINDOW') {
+            h.action = 'WINDOW_GAZING';
+            h.actionUntil = now + 3800;
+            h.facing = -1;
+          } else if (pending === 'AUTO_SANDBATH') {
+            h.action = 'SAND_BATHING';
+            h.actionUntil = now + 3600;
+            h.squashY = 0.82;
+            h.squashVel = 1.6;
+            soundEngine.playSandBath();
           } else {
             h.action = 'IDLE';
-            if (now >= h.nextIdleDecisionAt) {
-              if (Math.random() < 0.72) {
+            // Autonomous daily-routine brain triggers every 8~15s when idle
+            if (cur.adopted && now >= h.nextRoutineAt) {
+              triggerAutonomousRoutine(now, cur, h);
+            } else if (now >= h.nextIdleDecisionAt) {
+              if (Math.random() < 0.6) {
                 const nextSpot = randomWalkableSpot();
                 h.targetU = nextSpot.u;
                 h.targetV = nextSpot.v;
                 h.squashY = 0.88;
                 h.squashVel = 1.1;
               }
-              h.nextIdleDecisionAt = now + (isNeglected ? 4500 : 2500) + Math.random() * 2500;
+              h.nextIdleDecisionAt =
+                now + (isNeglected ? 4500 : 2600) + Math.random() * 2400;
             }
           }
         }
+      }
+
+      if (h.action !== lastDisplayedActionRef.current) {
+        lastDisplayedActionRef.current = h.action;
+        setRoutineLabel(getRoutineStatusText(h.action));
       }
 
       feedbacksRef.current = feedbacksRef.current.filter(
@@ -446,10 +653,15 @@ export default function App() {
     }));
 
     const h = hamsterRef.current;
+    if (h.action === 'SAND_BATHING') {
+      h.u = 6.4;
+      h.v = 2.8;
+    }
     h.action = 'WALKING';
     h.targetU = FOOD_BOWL_STAND.u;
     h.targetV = FOOD_BOWL_STAND.v;
     pendingActionRef.current = 'EAT';
+    h.nextRoutineAt = performance.now() + 9000 + Math.random() * 6000;
     h.squashY = 0.82;
     h.squashVel = 1.8;
 
@@ -476,10 +688,15 @@ export default function App() {
     }));
 
     const h = hamsterRef.current;
+    if (h.action === 'SAND_BATHING') {
+      h.u = 6.4;
+      h.v = 2.8;
+    }
     h.action = 'WALKING';
     h.targetU = WATER_BOTTLE_STAND.u;
     h.targetV = WATER_BOTTLE_STAND.v;
     pendingActionRef.current = 'DRINK';
+    h.nextRoutineAt = performance.now() + 9000 + Math.random() * 6000;
     h.squashY = 0.85;
     h.squashVel = 1.5;
 
@@ -510,6 +727,7 @@ export default function App() {
     pendingActionRef.current = 'NONE';
     h.action = 'WHEEL';
     h.actionUntil = performance.now() + WHEEL_DURATION_MS;
+    h.nextRoutineAt = performance.now() + WHEEL_DURATION_MS + 9000;
 
     if (wheelEndTimerRef.current) window.clearTimeout(wheelEndTimerRef.current);
     wheelEndTimerRef.current = window.setTimeout(() => {
@@ -603,7 +821,7 @@ export default function App() {
       const now = performance.now();
       h.squashY = 0.72;
       h.squashVel = 2.4;
-      if (h.action !== 'WHEEL') {
+      if (h.action !== 'WHEEL' && h.action !== 'SAND_BATHING') {
         h.action = 'PETTED';
         h.actionUntil = now + 1300;
       }
@@ -665,6 +883,7 @@ export default function App() {
       name,
       coins: prev.adopted ? prev.coins : 0,
       ownedWallpapers: prev.ownedWallpapers,
+      ownedBeddings: prev.ownedBeddings,
       ownedBottles: prev.ownedBottles,
       ownedToys: prev.ownedToys,
       equipped: prev.equipped,
@@ -674,6 +893,7 @@ export default function App() {
     h.action = 'IDLE';
     h.squashY = 0.76;
     h.squashVel = 2.0;
+    h.nextRoutineAt = performance.now() + 8000;
     showToastMessage(`欢迎「${name}」入住生态豪宅！`);
   };
 
@@ -693,13 +913,27 @@ export default function App() {
   const handleBuyAndEquip = (item: ShopItem) => {
     setGameState((prev) => {
       if (prev.coins < item.price) return prev;
-      const next = { ...prev, coins: prev.coins - item.price, equipped: { ...prev.equipped } };
+      const next: HamsterSaveState = {
+        ...prev,
+        coins: prev.coins - item.price,
+        equipped: {
+          ...prev.equipped,
+          placedToys: [...prev.equipped.placedToys],
+        },
+      };
+
       if (item.category === 'wallpaper') {
         const id = item.id as WallpaperId;
         if (!next.ownedWallpapers.includes(id)) {
           next.ownedWallpapers = [...next.ownedWallpapers, id];
         }
         next.equipped.wallpaper = id;
+      } else if (item.category === 'bedding') {
+        const id = item.id as BeddingId;
+        if (!next.ownedBeddings.includes(id)) {
+          next.ownedBeddings = [...next.ownedBeddings, id];
+        }
+        next.equipped.bedding = id;
       } else if (item.category === 'bottle') {
         const id = item.id as BottleId;
         if (!next.ownedBottles.includes(id)) {
@@ -711,22 +945,42 @@ export default function App() {
         if (!next.ownedToys.includes(id)) {
           next.ownedToys = [...next.ownedToys, id];
         }
-        next.equipped.toy = id;
+        if (!next.equipped.placedToys.includes(id)) {
+          next.equipped.placedToys.push(id);
+        }
       }
       return next;
     });
-    showToastMessage(`已购买并装扮「${item.name}」！`);
+    showToastMessage(`已购买并摆上「${item.name}」！`);
   };
 
-  const handleEquip = (item: ShopItem) => {
+  const handleEquipOrToggle = (item: ShopItem) => {
+    let feedbackMsg = `已切换「${item.name}」`;
     setGameState((prev) => {
-      const equipped = { ...prev.equipped };
-      if (item.category === 'wallpaper') equipped.wallpaper = item.id as WallpaperId;
-      else if (item.category === 'bottle') equipped.bottle = item.id as BottleId;
-      else equipped.toy = item.id as FloorToyId;
+      const equipped: HamsterSaveState['equipped'] = {
+        ...prev.equipped,
+        placedToys: [...prev.equipped.placedToys],
+      };
+
+      if (item.category === 'wallpaper') {
+        equipped.wallpaper = item.id as WallpaperId;
+      } else if (item.category === 'bedding') {
+        equipped.bedding = item.id as BeddingId;
+      } else if (item.category === 'bottle') {
+        equipped.bottle = item.id as BottleId;
+      } else {
+        const id = item.id as FloorToyId;
+        if (equipped.placedToys.includes(id)) {
+          equipped.placedToys = equipped.placedToys.filter((t) => t !== id);
+          feedbackMsg = `已收起「${item.name}」`;
+        } else {
+          equipped.placedToys.push(id);
+          feedbackMsg = `已在豪宅摆出「${item.name}」！`;
+        }
+      }
       return { ...prev, equipped };
     });
-    showToastMessage(`已切换「${item.name}」`);
+    showToastMessage(feedbackMsg);
   };
 
   const toggleMute = () => {
@@ -787,7 +1041,6 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Pixel Coin Counter */}
             <div
               className="pixel-biscuit-inset flex items-center gap-1.5 px-2 py-0.5 text-sm font-bold text-[#5E3A1B] tabular-nums whitespace-nowrap"
               title="当前金币"
@@ -796,7 +1049,6 @@ export default function App() {
               <span>{gameState.coins}</span>
             </div>
 
-            {/* Sprout Lands Pixel Audio Toggle Switch */}
             <button
               type="button"
               onClick={toggleMute}
@@ -805,7 +1057,6 @@ export default function App() {
               className="flex items-center gap-1.5 px-1.5 py-1 cursor-pointer group"
             >
               <PixelSpeakerIcon muted={muted} className="w-5 h-5" />
-              {/* Pixel track + sliding biscuit knob */}
               <span
                 className="relative inline-flex items-center w-11 h-6 border-2 border-[#6D4E3B] p-[2px] transition-colors"
                 style={{
@@ -859,12 +1110,14 @@ export default function App() {
           className="pixel-biscuit-panel w-full px-2 py-1.5 mb-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 mb-2 text-xs sm:text-sm">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-bold text-[#4D3322]">{gameState.name}</span>
               <span className="text-[#8C6A50]" aria-hidden="true">·</span>
               <span className="text-[#6E4F39]">{breedInfo.name}</span>
               <span className="text-[#8C6A50]" aria-hidden="true">·</span>
               <span className={`font-bold ${moodColor}`}>{moodLabel}</span>
+              <span className="text-[#8C6A50]" aria-hidden="true">·</span>
+              <span className="text-[#6E4F39]">{routineLabel}</span>
             </div>
             <div className="text-xs sm:text-sm font-bold text-[#5E3F2B] tabular-nums">
               体重 {gameState.weight}g / 130g · {bodyStage}
@@ -934,7 +1187,7 @@ export default function App() {
           </p>
         </div>
 
-        {/* Bottom 3 Pixel Biscuit Action Buttons with Pure Pixel Icons */}
+        {/* Bottom 3 Pixel Biscuit Action Buttons */}
         <div className="w-full max-w-[600px] grid grid-cols-3 gap-2.5 sm:gap-4 mt-3">
           <button
             type="button"
@@ -1002,11 +1255,12 @@ export default function App() {
         isOpen={showShop}
         coins={gameState.coins}
         ownedWallpapers={gameState.ownedWallpapers}
+        ownedBeddings={gameState.ownedBeddings}
         ownedBottles={gameState.ownedBottles}
         ownedToys={gameState.ownedToys}
         equipped={gameState.equipped}
         onBuyAndEquip={handleBuyAndEquip}
-        onEquip={handleEquip}
+        onEquipOrToggle={handleEquipOrToggle}
         onClose={() => setShowShop(false)}
       />
     </div>

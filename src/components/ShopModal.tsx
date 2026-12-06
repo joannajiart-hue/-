@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  BeddingId,
   BottleId,
   EquippedDecor,
   FloorToyId,
@@ -15,29 +16,32 @@ interface ShopModalProps {
   isOpen: boolean;
   coins: number;
   ownedWallpapers: WallpaperId[];
+  ownedBeddings: BeddingId[];
   ownedBottles: BottleId[];
   ownedToys: FloorToyId[];
   equipped: EquippedDecor;
   onBuyAndEquip: (item: ShopItem) => void;
-  onEquip: (item: ShopItem) => void;
+  onEquipOrToggle: (item: ShopItem) => void;
   onClose: () => void;
 }
 
 const CATEGORY_LABELS: Array<{ id: ShopCategory; label: string }> = [
-  { id: 'wallpaper', label: '墙面壁纸' },
-  { id: 'bottle', label: '水壶造型' },
-  { id: 'toy', label: '地板玩具' },
+  { id: 'wallpaper', label: '墙面与风景' },
+  { id: 'bedding', label: '地板与垫料' },
+  { id: 'bottle', label: '水壶款式' },
+  { id: 'toy', label: '地板玩具摆件' },
 ];
 
 export const ShopModal: React.FC<ShopModalProps> = ({
   isOpen,
   coins,
   ownedWallpapers,
+  ownedBeddings,
   ownedBottles,
   ownedToys,
   equipped,
   onBuyAndEquip,
-  onEquip,
+  onEquipOrToggle,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<ShopCategory>('wallpaper');
@@ -48,16 +52,20 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     if (item.category === 'wallpaper') {
       return ownedWallpapers.includes(item.id as WallpaperId);
     }
+    if (item.category === 'bedding') {
+      return ownedBeddings.includes(item.id as BeddingId);
+    }
     if (item.category === 'bottle') {
       return ownedBottles.includes(item.id as BottleId);
     }
     return ownedToys.includes(item.id as FloorToyId);
   };
 
-  const isEquipped = (item: ShopItem): boolean => {
+  const isActive = (item: ShopItem): boolean => {
     if (item.category === 'wallpaper') return equipped.wallpaper === item.id;
+    if (item.category === 'bedding') return equipped.bedding === item.id;
     if (item.category === 'bottle') return equipped.bottle === item.id;
-    return equipped.toy === item.id;
+    return equipped.placedToys.includes(item.id as FloorToyId);
   };
 
   const filteredItems = SHOP_ITEMS.filter((it) => it.category === activeTab);
@@ -69,7 +77,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       aria-modal="true"
       aria-labelledby="shop-modal-title"
     >
-      <div className="pixel-biscuit-panel relative w-full max-w-lg p-3 text-[#4D3322] max-h-[90vh] overflow-y-auto">
+      <div className="pixel-biscuit-panel relative w-full max-w-xl p-3 text-[#4D3322] max-h-[90vh] overflow-y-auto">
         <button
           type="button"
           onClick={() => {
@@ -82,7 +90,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           <PixelCloseIcon className="w-4 h-4" />
         </button>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pr-10 mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pr-10 mb-3">
           <div>
             <h2
               id="shop-modal-title"
@@ -98,8 +106,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </div>
         </div>
 
-        {/* Category Tabs */}
-        <div className="grid grid-cols-3 gap-2 mb-4">
+        {/* 4 Category Tabs */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
           {CATEGORY_LABELS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -110,7 +118,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   soundEngine.playClick();
                   setActiveTab(tab.id);
                 }}
-                className={`py-1 px-2 text-sm font-bold whitespace-nowrap cursor-pointer ${
+                className={`py-1 px-1.5 text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer ${
                   active ? 'pixel-biscuit-btn-green' : 'pixel-biscuit-btn'
                 }`}
               >
@@ -120,12 +128,19 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           })}
         </div>
 
+        {activeTab === 'toy' && (
+          <p className="text-xs font-bold text-[#5C412C] mb-2.5 px-1">
+            提示：地板玩具与摆件购买后可【同时摆放在豪宅不同角落】，点击“摆放中”可自由收起或重摆。
+          </p>
+        )}
+
         {/* Items List */}
         <div className="space-y-2.5">
           {filteredItems.map((item) => {
             const owned = isOwned(item);
-            const active = isEquipped(item);
+            const active = isActive(item);
             const affordable = coins >= item.price;
+            const isToy = item.category === 'toy';
 
             return (
               <div
@@ -133,7 +148,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 className="pixel-biscuit-inset flex items-center justify-between gap-3 p-2"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  {/* Pixel Swatch Icon */}
                   <div className="w-12 h-12 border-2 border-[#6D4E3B] bg-[#F5E6CE] p-1 shrink-0 grid grid-cols-2 gap-1">
                     {item.previewColors.slice(0, 4).map((hex, idx) => (
                       <span
@@ -154,21 +168,36 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 </div>
 
                 <div className="shrink-0">
-                  {active ? (
-                    <span className="pixel-biscuit-tag-green inline-block px-2 py-0.5 text-xs font-bold whitespace-nowrap">
-                      使用中
-                    </span>
-                  ) : owned ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playClick();
-                        onEquip(item);
-                      }}
-                      className="pixel-biscuit-btn-brown px-2.5 py-0.5 text-xs font-bold whitespace-nowrap cursor-pointer"
-                    >
-                      立即切换
-                    </button>
+                  {owned ? (
+                    isToy ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          onEquipOrToggle(item);
+                        }}
+                        className={`px-2.5 py-0.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
+                          active ? 'pixel-biscuit-btn-green' : 'pixel-biscuit-btn-brown'
+                        }`}
+                      >
+                        {active ? '摆放中' : '摆出来'}
+                      </button>
+                    ) : active ? (
+                      <span className="pixel-biscuit-tag-green inline-block px-2 py-0.5 text-xs font-bold whitespace-nowrap">
+                        使用中
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          onEquipOrToggle(item);
+                        }}
+                        className="pixel-biscuit-btn-brown px-2.5 py-0.5 text-xs font-bold whitespace-nowrap cursor-pointer"
+                      >
+                        立即切换
+                      </button>
+                    )
                   ) : (
                     <button
                       type="button"

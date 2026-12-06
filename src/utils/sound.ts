@@ -122,6 +122,21 @@ class PixelAudioEngine {
   public playWarning() {
     this.playTone(340, 0.1, 'triangle', 0.06, 0, 280);
   }
+
+  public playGroom() {
+    this.playTone(620, 0.05, 'sine', 0.035, 0, 740);
+    this.playTone(720, 0.05, 'sine', 0.035, 0.14, 840);
+  }
+
+  public playSandBath() {
+    this.playTone(380, 0.05, 'triangle', 0.03, 0, 440);
+    this.playTone(430, 0.05, 'triangle', 0.03, 0.12, 360);
+  }
+
+  public playSniff() {
+    this.playTone(540, 0.04, 'sine', 0.03, 0, 620);
+    this.playTone(580, 0.04, 'sine', 0.03, 0.09, 650);
+  }
 }
 
 export const soundEngine = new PixelAudioEngine();

@@ -24,7 +24,7 @@ export interface HamsterRuntime {
   v: number;
   targetU: number;
   targetV: number;
-  facing: 1 | -1; // 1 = facing right-front, -1 = facing left-front
+  facing: 1 | -1;
   action: HamsterAction;
   actionUntil: number;
   walkFrame: number;
@@ -32,7 +32,9 @@ export interface HamsterRuntime {
   squashVel: number;
   wheelAngle: number;
   lastHappyParticleAt: number;
+  lastRoutineParticleAt: number;
   nextIdleDecisionAt: number;
+  nextRoutineAt: number;
   blinkUntil: number;
   nextBlinkAt: number;
 }
@@ -140,132 +142,62 @@ function drawPixelLine(
   }
 }
 
-function drawIsometricRoomShell(
-  ctx: CanvasRenderingContext2D,
-  equipped: EquippedDecor,
-  now: number
-) {
-  // Subtle warm backdrop glow behind the floating diorama box
-  ctx.fillStyle = '#F6EDE0';
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-  // Soft warm ground shadow under the floating 2.5D box
-  const shadowPts = [
-    isoToScreen(0, 0, -21),
-    isoToScreen(ROOM_SIZE + 0.4, 0, -21),
-    isoToScreen(ROOM_SIZE + 0.4, ROOM_SIZE + 0.4, -21),
-    isoToScreen(0, ROOM_SIZE + 0.4, -21),
-  ];
-  fillIsoQuad(ctx, shadowPts, 'rgba(130, 88, 48, 0.14)');
-
-  const isSakura = equipped.wallpaper === 'SAKURA_PINK';
-
-  const leftWallBase = isSakura ? '#F6CFD9' : '#F6DFC0';
-  const leftWallShade = isSakura ? '#EBBBC8' : '#ECD0AA';
-  const rightWallBase = isSakura ? '#FCE0E7' : '#FCEAD0';
-  const rightWallShade = isSakura ? '#F4CED8' : '#F4DCB8';
-  const wainscotLeft = isSakura ? '#D999AB' : '#D9A773';
-  const wainscotRight = isSakura ? '#E7ACB9' : '#E5B886';
-
-  // Left interior wall (u = 0, v = 0..10)
-  fillIsoQuad(
-    ctx,
-    [
-      isoToScreen(0, 0, 0),
-      isoToScreen(0, ROOM_SIZE, 0),
-      isoToScreen(0, ROOM_SIZE, WALL_H),
-      isoToScreen(0, 0, WALL_H),
-    ],
-    leftWallBase
-  );
-
-  // Right interior wall (v = 0, u = 0..10)
-  fillIsoQuad(
-    ctx,
-    [
-      isoToScreen(0, 0, 0),
-      isoToScreen(ROOM_SIZE, 0, 0),
-      isoToScreen(ROOM_SIZE, 0, WALL_H),
-      isoToScreen(0, 0, WALL_H),
-    ],
-    rightWallBase
-  );
-
-  // Subtle vertical wallpaper stripes
-  for (let i = 1; i < ROOM_SIZE; i += 2) {
-    fillIsoQuad(
-      ctx,
-      [
-        isoToScreen(0, i, 12),
-        isoToScreen(0, i + 1, 12),
-        isoToScreen(0, i + 1, WALL_H - 4),
-        isoToScreen(0, i, WALL_H - 4),
-      ],
-      leftWallShade
-    );
-    fillIsoQuad(
-      ctx,
-      [
-        isoToScreen(i, 0, 12),
-        isoToScreen(i + 1, 0, 12),
-        isoToScreen(i + 1, 0, WALL_H - 4),
-        isoToScreen(i, 0, WALL_H - 4),
-      ],
-      rightWallShade
-    );
+function getWallpaperColors(wallpaper: EquippedDecor['wallpaper']) {
+  switch (wallpaper) {
+    case 'SAKURA_PINK':
+      return {
+        leftBase: '#F6CFD9',
+        leftShade: '#EBBBC8',
+        rightBase: '#FCE0E7',
+        rightShade: '#F4CED8',
+        wainscotLeft: '#D999AB',
+        wainscotRight: '#E7ACB9',
+        trimLeft: '#BA788B',
+        trimRight: '#C8899B',
+      };
+    case 'MINT_FOREST':
+      return {
+        leftBase: '#CEE9D9',
+        leftShade: '#BFE0CD',
+        rightBase: '#DDF2E6',
+        rightShade: '#CEE8DA',
+        wainscotLeft: '#8AB89D',
+        wainscotRight: '#9CC7AE',
+        trimLeft: '#67947A',
+        trimRight: '#78A68B',
+      };
+    case 'STARRY_NIGHT':
+      return {
+        leftBase: '#3E3E66',
+        leftShade: '#36365A',
+        rightBase: '#4A4974',
+        rightShade: '#42416A',
+        wainscotLeft: '#6C546E',
+        wainscotRight: '#7D6380',
+        trimLeft: '#533E56',
+        trimRight: '#624C65',
+      };
+    case 'WARM_APRICOT':
+    default:
+      return {
+        leftBase: '#F6DFC0',
+        leftShade: '#ECD0AA',
+        rightBase: '#FCEAD0',
+        rightShade: '#F4DCB8',
+        wainscotLeft: '#D9A773',
+        wainscotRight: '#E5B886',
+        trimLeft: '#A66E3A',
+        trimRight: '#B97E47',
+      };
   }
+}
 
-  // Sakura petals motif if Sakura wallpaper equipped
-  if (isSakura) {
-    const petalSpots = [
-      { u: 1.5, z: 54 },
-      { u: 3.6, z: 62 },
-      { u: 6.8, z: 58 },
-      { u: 8.6, z: 48 },
-    ];
-    for (const s of petalSpots) {
-      const p = isoToScreen(s.u, 0, s.z);
-      px(ctx, p.x, p.y, '#FFF2F6', 2, 1);
-      px(ctx, p.x + 1, p.y + 1, '#F29AB2', 2, 1);
-    }
-  }
+function drawFloorBedding(ctx: CanvasRenderingContext2D, bedding: EquippedDecor['bedding']) {
+  let baseColor = '#F3E6CE';
+  if (bedding === 'MARSHMALLOW_PINK') baseColor = '#FCE6EE';
+  else if (bedding === 'MEADOW_GRASS') baseColor = '#BBE084';
+  else if (bedding === 'PICNIC_BLANKET') baseColor = '#F3E6CE';
 
-  // Honey wood wainscoting / baseboard along both walls
-  fillIsoQuad(
-    ctx,
-    [
-      isoToScreen(0, 0, 0),
-      isoToScreen(0, ROOM_SIZE, 0),
-      isoToScreen(0, ROOM_SIZE, 11),
-      isoToScreen(0, 0, 11),
-    ],
-    wainscotLeft
-  );
-  fillIsoQuad(
-    ctx,
-    [
-      isoToScreen(0, 0, 0),
-      isoToScreen(ROOM_SIZE, 0, 0),
-      isoToScreen(ROOM_SIZE, 0, 11),
-      isoToScreen(0, 0, 11),
-    ],
-    wainscotRight
-  );
-
-  // Baseboard top trim line
-  const bl0 = isoToScreen(0, 0, 11);
-  const bl1 = isoToScreen(0, ROOM_SIZE, 11);
-  const br1 = isoToScreen(ROOM_SIZE, 0, 11);
-  drawPixelLine(ctx, bl0.x, bl0.y, bl1.x, bl1.y, '#A66E3A');
-  drawPixelLine(ctx, bl0.x, bl0.y, br1.x, br1.y, '#B97E47');
-
-  // Corner honey wood beam
-  const c0 = isoToScreen(0, 0, 0);
-  const cTop = isoToScreen(0, 0, WALL_H);
-  px(ctx, c0.x - 1, cTop.y, '#C28952', 2, WALL_H);
-  px(ctx, c0.x - 1, cTop.y, '#A56D3A', 1, WALL_H);
-
-  // Floor base: light beige soft bedding (浅米色软垫料)
   fillIsoQuad(
     ctx,
     [
@@ -274,141 +206,90 @@ function drawIsometricRoomShell(
       isoToScreen(ROOM_SIZE, ROOM_SIZE, 0),
       isoToScreen(0, ROOM_SIZE, 0),
     ],
-    '#F3E6CE'
+    baseColor
   );
 
-  // Pixel wood-shaving / paper bedding curls across the floor
-  for (let gu = 0.6; gu < 9.5; gu += 0.95) {
-    for (let gv = 0.6; gv < 9.5; gv += 0.95) {
+  // Bedding surface texture
+  for (let gu = 0.6; gu < 9.5; gu += 0.92) {
+    for (let gv = 0.6; gv < 9.5; gv += 0.92) {
       const hash = Math.sin(gu * 12.9898 + gv * 78.233) * 43758.5453;
       const frac = hash - Math.floor(hash);
       const p = isoToScreen(gu + (frac - 0.5) * 0.4, gv + (frac - 0.5) * 0.4, 0);
-      if (frac > 0.62) {
-        px(ctx, p.x, p.y, '#E4D0AE', 2, 1);
-        px(ctx, p.x + 1, p.y - 1, '#FBF3E4', 2, 1);
-      } else if (frac < 0.3) {
-        px(ctx, p.x, p.y, '#D9C098', 2, 1);
+
+      if (bedding === 'MARSHMALLOW_PINK') {
+        if (frac > 0.58) {
+          px(ctx, p.x, p.y, '#F4BDD0', 2, 1);
+          px(ctx, p.x + 1, p.y - 1, '#FFF8FB', 2, 1);
+        } else if (frac < 0.28) {
+          px(ctx, p.x, p.y, '#E8ADC2', 2, 1);
+        }
+      } else if (bedding === 'MEADOW_GRASS') {
+        if (frac > 0.68) {
+          px(ctx, p.x, p.y, '#9CC65E', 2, 1);
+          px(ctx, p.x + 1, p.y - 1, '#D3EF9E', 1, 1);
+        } else if (frac < 0.14) {
+          // Tiny white & yellow pixel daisy
+          px(ctx, p.x, p.y, '#FFFDF2', 2, 2);
+          px(ctx, p.x, p.y, '#F7CB45', 1, 1);
+        } else if (frac < 0.34) {
+          px(ctx, p.x, p.y, '#92BA56', 2, 1);
+        }
+      } else {
+        // Oat wood shavings (also base around picnic blanket)
+        if (frac > 0.62) {
+          px(ctx, p.x, p.y, '#E4D0AE', 2, 1);
+          px(ctx, p.x + 1, p.y - 1, '#FBF3E4', 2, 1);
+        } else if (frac < 0.3) {
+          px(ctx, p.x, p.y, '#D9C098', 2, 1);
+        }
       }
     }
   }
 
-  // Sunlit Window on Left Wall (v = 2.6..7.4, z = 19..56)
-  drawSunlitWindowAndBeams(ctx, now);
+  // Gingham Picnic Blanket in center when PICNIC_BLANKET equipped
+  if (bedding === 'PICNIC_BLANKET') {
+    const u0 = 2.6;
+    const v0 = 2.8;
+    const cols = 6;
+    const rows = 6;
+    const step = 0.85;
 
-  // Right Wall Decor (framed picture + hanging plant shelf)
-  drawRightWallDecor(ctx);
+    // Fringe border shadow
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(u0 - 0.15, v0 - 0.15, 0),
+        isoToScreen(u0 + cols * step + 0.15, v0 - 0.15, 0),
+        isoToScreen(u0 + cols * step + 0.15, v0 + rows * step + 0.15, 0),
+        isoToScreen(u0 - 0.15, v0 + rows * step + 0.15, 0),
+      ],
+      '#E8C79B'
+    );
 
-  // Outer Honey-Wood Diorama Thickness / Cutaway Frame (like Reference Image 1)
-  const fL = isoToScreen(0, ROOM_SIZE, 0);
-  const fC = isoToScreen(ROOM_SIZE, ROOM_SIZE, 0);
-  const fR = isoToScreen(ROOM_SIZE, 0, 0);
-  const baseDepth = 14;
-
-  // Front-left cutaway slab
-  fillIsoQuad(
-    ctx,
-    [
-      { x: fL.x, y: fL.y },
-      { x: fC.x, y: fC.y },
-      { x: fC.x, y: fC.y + baseDepth },
-      { x: fL.x, y: fL.y + baseDepth },
-    ],
-    '#8A572C'
-  );
-  // Bedding cross-section strip inside top of cutaway slab
-  fillIsoQuad(
-    ctx,
-    [
-      { x: fL.x, y: fL.y },
-      { x: fC.x, y: fC.y },
-      { x: fC.x, y: fC.y + 4 },
-      { x: fL.x, y: fL.y + 4 },
-    ],
-    '#DCC59E'
-  );
-
-  // Front-right cutaway slab
-  fillIsoQuad(
-    ctx,
-    [
-      { x: fC.x, y: fC.y },
-      { x: fR.x, y: fR.y },
-      { x: fR.x, y: fR.y + baseDepth },
-      { x: fC.x, y: fC.y + baseDepth },
-    ],
-    '#A46B39'
-  );
-  fillIsoQuad(
-    ctx,
-    [
-      { x: fC.x, y: fC.y },
-      { x: fR.x, y: fR.y },
-      { x: fR.x, y: fR.y + 4 },
-      { x: fC.x, y: fC.y + 4 },
-    ],
-    '#E8D4B2'
-  );
-
-  // Outer honey-wood wall edges (top rim + outer vertical pillars)
-  const tB = isoToScreen(0, 0, WALL_H);
-  const tL = isoToScreen(0, ROOM_SIZE, WALL_H);
-  const tR = isoToScreen(ROOM_SIZE, 0, WALL_H);
-
-  // Left outer side column
-  fillIsoQuad(
-    ctx,
-    [
-      { x: tL.x - 4, y: tL.y - 2 },
-      { x: tL.x, y: tL.y },
-      { x: fL.x, y: fL.y + baseDepth },
-      { x: fL.x - 4, y: fL.y + baseDepth - 2 },
-    ],
-    '#744620'
-  );
-  // Right outer side column
-  fillIsoQuad(
-    ctx,
-    [
-      { x: tR.x, y: tR.y },
-      { x: tR.x + 4, y: tR.y - 2 },
-      { x: fR.x + 4, y: fR.y + baseDepth - 2 },
-      { x: fR.x, y: fR.y + baseDepth },
-    ],
-    '#8E592C'
-  );
-  // Top left wall cap
-  fillIsoQuad(
-    ctx,
-    [
-      { x: tB.x, y: tB.y - 4 },
-      { x: tB.x, y: tB.y },
-      { x: tL.x, y: tL.y },
-      { x: tL.x - 4, y: tL.y - 2 },
-    ],
-    '#C48951'
-  );
-  // Top right wall cap
-  fillIsoQuad(
-    ctx,
-    [
-      { x: tB.x, y: tB.y - 4 },
-      { x: tR.x + 4, y: tR.y - 2 },
-      { x: tR.x, y: tR.y },
-      { x: tB.x, y: tB.y },
-    ],
-    '#D69C63'
-  );
-
-  // Crisp soft-brown pixel outlines on the outer diorama box
-  drawPixelLine(ctx, tB.x, tB.y - 4, tL.x - 4, tL.y - 2, '#5C3719');
-  drawPixelLine(ctx, tB.x, tB.y - 4, tR.x + 4, tR.y - 2, '#5C3719');
-  drawPixelLine(ctx, tL.x - 4, tL.y - 2, fL.x - 4, fL.y + baseDepth - 2, '#5C3719');
-  drawPixelLine(ctx, tR.x + 4, tR.y - 2, fR.x + 4, fR.y + baseDepth - 2, '#5C3719');
-  drawPixelLine(ctx, fL.x - 4, fL.y + baseDepth - 2, fC.x, fC.y + baseDepth, '#5C3719');
-  drawPixelLine(ctx, fC.x, fC.y + baseDepth, fR.x + 4, fR.y + baseDepth - 2, '#5C3719');
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const isEven = (r + c) % 2 === 0;
+        const color = isEven ? '#F1927A' : r % 2 === 0 ? '#FFF6E6' : '#F8C4AF';
+        fillIsoQuad(
+          ctx,
+          [
+            isoToScreen(u0 + c * step, v0 + r * step, 0),
+            isoToScreen(u0 + (c + 1) * step, v0 + r * step, 0),
+            isoToScreen(u0 + (c + 1) * step, v0 + (r + 1) * step, 0),
+            isoToScreen(u0 + c * step, v0 + (r + 1) * step, 0),
+          ],
+          color
+        );
+      }
+    }
+  }
 }
 
-function drawSunlitWindowAndBeams(ctx: CanvasRenderingContext2D, now: number) {
+function drawSunlitWindowAndBeams(
+  ctx: CanvasRenderingContext2D,
+  wallpaper: EquippedDecor['wallpaper'],
+  now: number
+) {
   const vStart = 2.6;
   const vEnd = 7.4;
   const zBot = 19;
@@ -423,46 +304,153 @@ function drawSunlitWindowAndBeams(ctx: CanvasRenderingContext2D, now: number) {
       isoToScreen(0, vEnd + 0.3, zTop + 2),
       isoToScreen(0, vStart - 0.3, zTop + 2),
     ],
-    '#9E6633'
+    wallpaper === 'STARRY_NIGHT' ? '#6D5244' : '#9E6633'
   );
 
-  // Warm sunlit sky + garden inside window
-  fillIsoQuad(
-    ctx,
-    [
-      isoToScreen(0, vStart, zBot),
-      isoToScreen(0, vEnd, zBot),
-      isoToScreen(0, vEnd, zTop),
-      isoToScreen(0, vStart, zTop),
-    ],
-    '#FFF6C6'
-  );
+  if (wallpaper === 'STARRY_NIGHT') {
+    // Deep starry night sky outside window
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot),
+        isoToScreen(0, vEnd, zBot),
+        isoToScreen(0, vEnd, zTop),
+        isoToScreen(0, vStart, zTop),
+      ],
+      '#1F2447'
+    );
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot + 16),
+        isoToScreen(0, vEnd, zBot + 16),
+        isoToScreen(0, vEnd, zTop),
+        isoToScreen(0, vStart, zTop),
+      ],
+      '#161A36'
+    );
+    // Distant dark hill silhouette
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot),
+        isoToScreen(0, vEnd, zBot),
+        isoToScreen(0, vEnd, zBot + 7),
+        isoToScreen(0, vStart, zBot + 5),
+      ],
+      '#2B3757'
+    );
+    // Crescent moon & twinkling stars
+    const moon = isoToScreen(0, 3.8, 47);
+    px(ctx, moon.x - 2, moon.y - 2, '#FFE688', 4, 4);
+    px(ctx, moon.x, moon.y - 2, '#161A36', 2, 3);
+    const starCoords = [
+      { v: 5.5, z: 50 },
+      { v: 6.4, z: 42 },
+      { v: 4.6, z: 36 },
+      { v: 6.7, z: 52 },
+    ];
+    starCoords.forEach((s, idx) => {
+      const sp = isoToScreen(0, s.v, s.z);
+      const twinkle = Math.floor(now / 450 + idx) % 2 === 0;
+      px(ctx, sp.x, sp.y, twinkle ? '#FFF7C2' : '#9EB4E8', 1, 1);
+    });
+  } else if (wallpaper === 'MINT_FOREST') {
+    // Crisp morning sky + lush layered forest trees outside window
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot),
+        isoToScreen(0, vEnd, zBot),
+        isoToScreen(0, vEnd, zTop),
+        isoToScreen(0, vStart, zTop),
+      ],
+      '#DDF5EC'
+    );
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot),
+        isoToScreen(0, vEnd, zBot),
+        isoToScreen(0, vEnd, zBot + 15),
+        isoToScreen(0, vStart, zBot + 13),
+      ],
+      '#69A86A'
+    );
+    // Pine tree peaks
+    for (let tv = 3.1; tv <= 6.8; tv += 1.2) {
+      const base = isoToScreen(0, tv, zBot + 14);
+      px(ctx, base.x - 2, base.y - 5, '#4A8752', 5, 6);
+      px(ctx, base.x - 1, base.y - 8, '#589B5F', 3, 4);
+      px(ctx, base.x, base.y - 10, '#78BA77', 1, 2);
+    }
+  } else if (wallpaper === 'SAKURA_PINK') {
+    // Soft pastel spring blossom view
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot),
+        isoToScreen(0, vEnd, zBot),
+        isoToScreen(0, vEnd, zTop),
+        isoToScreen(0, vStart, zTop),
+      ],
+      '#FFF1E6'
+    );
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot + 15),
+        isoToScreen(0, vEnd, zBot + 15),
+        isoToScreen(0, vEnd, zTop),
+        isoToScreen(0, vStart, zTop),
+      ],
+      '#FFE3EC'
+    );
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot),
+        isoToScreen(0, vEnd, zBot),
+        isoToScreen(0, vEnd, zBot + 10),
+        isoToScreen(0, vStart, zBot + 7),
+      ],
+      '#F2A8BD'
+    );
+  } else {
+    // Warm sunlit sky + garden outside window
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot),
+        isoToScreen(0, vEnd, zBot),
+        isoToScreen(0, vEnd, zTop),
+        isoToScreen(0, vStart, zTop),
+      ],
+      '#FFF6C6'
+    );
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot + 14),
+        isoToScreen(0, vEnd, zBot + 14),
+        isoToScreen(0, vEnd, zTop),
+        isoToScreen(0, vStart, zTop),
+      ],
+      '#FFE999'
+    );
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, vStart, zBot),
+        isoToScreen(0, vEnd, zBot),
+        isoToScreen(0, vEnd, zBot + 9),
+        isoToScreen(0, vStart, zBot + 6),
+      ],
+      '#A8CA77'
+    );
+  }
 
-  // Upper sky glow
-  fillIsoQuad(
-    ctx,
-    [
-      isoToScreen(0, vStart, zBot + 14),
-      isoToScreen(0, vEnd, zBot + 14),
-      isoToScreen(0, vEnd, zTop),
-      isoToScreen(0, vStart, zTop),
-    ],
-    '#FFE999'
-  );
-
-  // Cozy distant sunlit foliage silhouettes outside the window
-  fillIsoQuad(
-    ctx,
-    [
-      isoToScreen(0, vStart, zBot),
-      isoToScreen(0, vEnd, zBot),
-      isoToScreen(0, vEnd, zBot + 9),
-      isoToScreen(0, vStart, zBot + 6),
-    ],
-    '#A8CA77'
-  );
-
-  // Window mullions (crossbars)
+  // Window mullions
   const vMid = (vStart + vEnd) / 2;
   const zMid = (zBot + zTop) / 2;
   const mTop = isoToScreen(0, vMid, zTop);
@@ -481,10 +469,22 @@ function drawSunlitWindowAndBeams(ctx: CanvasRenderingContext2D, now: number) {
       isoToScreen(0.45, vEnd + 0.4, zBot - 2),
       isoToScreen(0.45, vStart - 0.4, zBot - 2),
     ],
-    '#C98E55'
+    wallpaper === 'STARRY_NIGHT' ? '#8B6B56' : '#C98E55'
   );
 
-  // Diagonal Golden Sunlight Beam falling across the bedding floor
+  // Diagonal Sun/Moonlight Beam across floor
+  const beamFloorColor =
+    wallpaper === 'STARRY_NIGHT'
+      ? 'rgba(176, 206, 255, 0.16)'
+      : wallpaper === 'MINT_FOREST'
+      ? 'rgba(232, 255, 198, 0.24)'
+      : 'rgba(255, 225, 118, 0.28)';
+
+  const beamAirColor =
+    wallpaper === 'STARRY_NIGHT'
+      ? 'rgba(176, 206, 255, 0.08)'
+      : 'rgba(255, 232, 138, 0.11)';
+
   fillIsoQuad(
     ctx,
     [
@@ -493,10 +493,9 @@ function drawSunlitWindowAndBeams(ctx: CanvasRenderingContext2D, now: number) {
       isoToScreen(6.5, vEnd + 0.9, 0),
       isoToScreen(6.5, vStart + 1.1, 0),
     ],
-    'rgba(255, 225, 118, 0.28)'
+    beamFloorColor
   );
 
-  // Secondary soft sunbeam glow from window down to floor
   fillIsoQuad(
     ctx,
     [
@@ -505,22 +504,320 @@ function drawSunlitWindowAndBeams(ctx: CanvasRenderingContext2D, now: number) {
       isoToScreen(6.5, vEnd + 0.9, 0),
       isoToScreen(6.5, vStart + 1.1, 0),
     ],
-    'rgba(255, 232, 138, 0.11)'
+    beamAirColor
   );
 
-  // Drifting golden dust motes in sunbeam
+  // Drifting dust motes
   for (let i = 0; i < 6; i++) {
     const phase = now * 0.0008 + i * 1.3;
     const mu = 1.4 + ((i * 1.1 + Math.sin(phase) * 0.4) % 4.5);
     const mv = 3.2 + ((i * 0.9 + Math.cos(phase * 0.8) * 0.4) % 4.2);
     const mz = 4 + ((i * 5 + Math.sin(phase * 1.4) * 3 + 12) % 18);
     const mp = isoToScreen(mu, mv, mz);
-    px(ctx, mp.x, mp.y, 'rgba(255, 248, 195, 0.8)', 1, 1);
+    px(
+      ctx,
+      mp.x,
+      mp.y,
+      wallpaper === 'STARRY_NIGHT' ? 'rgba(255, 240, 175, 0.85)' : 'rgba(255, 248, 195, 0.8)',
+      1,
+      1
+    );
   }
 }
 
+function drawStarryStringLights(ctx: CanvasRenderingContext2D, now: number) {
+  const bulbColors = ['#FFE270', '#FF9EB5', '#8AE6C2', '#8CD2FF'];
+  // Left wall draped cord (v = 0.6..9.4, z ~ 64..69)
+  for (let i = 0; i <= 8; i++) {
+    const v = 0.8 + i * 1.05;
+    const sag = Math.sin((i / 8) * Math.PI) * 5;
+    const p = isoToScreen(0, v, 69 - sag);
+    if (i < 8) {
+      const nv = 0.8 + (i + 1) * 1.05;
+      const nsag = Math.sin(((i + 1) / 8) * Math.PI) * 5;
+      const np = isoToScreen(0, nv, 69 - nsag);
+      drawPixelLine(ctx, p.x, p.y, np.x, np.y, '#7B749C');
+    }
+    const lit = Math.floor(now / 380 + i) % 3 !== 0;
+    const col = bulbColors[i % bulbColors.length];
+    if (lit) {
+      px(ctx, p.x - 1, p.y + 1, 'rgba(255, 236, 150, 0.32)', 3, 3);
+      px(ctx, p.x, p.y + 1, col, 2, 2);
+    } else {
+      px(ctx, p.x, p.y + 1, '#988FB8', 1, 2);
+    }
+  }
+
+  // Right wall draped cord (u = 0.8..9.2, z ~ 64..69)
+  for (let i = 0; i <= 8; i++) {
+    const u = 0.8 + i * 1.05;
+    const sag = Math.sin((i / 8) * Math.PI) * 5;
+    const p = isoToScreen(u, 0, 69 - sag);
+    if (i < 8) {
+      const nu = 0.8 + (i + 1) * 1.05;
+      const nsag = Math.sin(((i + 1) / 8) * Math.PI) * 5;
+      const np = isoToScreen(nu, 0, 69 - nsag);
+      drawPixelLine(ctx, p.x, p.y, np.x, np.y, '#7B749C');
+    }
+    const lit = Math.floor(now / 380 + i + 1) % 3 !== 0;
+    const col = bulbColors[(i + 2) % bulbColors.length];
+    if (lit) {
+      px(ctx, p.x - 1, p.y + 1, 'rgba(255, 236, 150, 0.32)', 3, 3);
+      px(ctx, p.x, p.y + 1, col, 2, 2);
+    } else {
+      px(ctx, p.x, p.y + 1, '#988FB8', 1, 2);
+    }
+  }
+}
+
+function drawIsometricRoomShell(
+  ctx: CanvasRenderingContext2D,
+  equipped: EquippedDecor,
+  now: number
+) {
+  // Backdrop
+  ctx.fillStyle = '#F4EAD8';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // Ground shadow under 2.5D box
+  const shadowPts = [
+    isoToScreen(0, 0, -21),
+    isoToScreen(ROOM_SIZE + 0.4, 0, -21),
+    isoToScreen(ROOM_SIZE + 0.4, ROOM_SIZE + 0.4, -21),
+    isoToScreen(0, ROOM_SIZE + 0.4, -21),
+  ];
+  fillIsoQuad(ctx, shadowPts, 'rgba(130, 88, 48, 0.14)');
+
+  const wp = getWallpaperColors(equipped.wallpaper);
+
+  // Left interior wall
+  fillIsoQuad(
+    ctx,
+    [
+      isoToScreen(0, 0, 0),
+      isoToScreen(0, ROOM_SIZE, 0),
+      isoToScreen(0, ROOM_SIZE, WALL_H),
+      isoToScreen(0, 0, WALL_H),
+    ],
+    wp.leftBase
+  );
+
+  // Right interior wall
+  fillIsoQuad(
+    ctx,
+    [
+      isoToScreen(0, 0, 0),
+      isoToScreen(ROOM_SIZE, 0, 0),
+      isoToScreen(ROOM_SIZE, 0, WALL_H),
+      isoToScreen(0, 0, WALL_H),
+    ],
+    wp.rightBase
+  );
+
+  // Subtle vertical wallpaper stripes
+  for (let i = 1; i < ROOM_SIZE; i += 2) {
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(0, i, 12),
+        isoToScreen(0, i + 1, 12),
+        isoToScreen(0, i + 1, WALL_H - 4),
+        isoToScreen(0, i, WALL_H - 4),
+      ],
+      wp.leftShade
+    );
+    fillIsoQuad(
+      ctx,
+      [
+        isoToScreen(i, 0, 12),
+        isoToScreen(i + 1, 0, 12),
+        isoToScreen(i + 1, 0, WALL_H - 4),
+        isoToScreen(i, 0, WALL_H - 4),
+      ],
+      wp.rightShade
+    );
+  }
+
+  // Sakura petals on wall
+  if (equipped.wallpaper === 'SAKURA_PINK') {
+    const petalSpots = [
+      { u: 1.5, z: 54 },
+      { u: 3.6, z: 62 },
+      { u: 6.8, z: 58 },
+      { u: 8.6, z: 48 },
+    ];
+    for (const s of petalSpots) {
+      const p = isoToScreen(s.u, 0, s.z);
+      px(ctx, p.x, p.y, '#FFF2F6', 2, 1);
+      px(ctx, p.x + 1, p.y + 1, '#F29AB2', 2, 1);
+    }
+  }
+
+  // Wainscoting / baseboard
+  fillIsoQuad(
+    ctx,
+    [
+      isoToScreen(0, 0, 0),
+      isoToScreen(0, ROOM_SIZE, 0),
+      isoToScreen(0, ROOM_SIZE, 11),
+      isoToScreen(0, 0, 11),
+    ],
+    wp.wainscotLeft
+  );
+  fillIsoQuad(
+    ctx,
+    [
+      isoToScreen(0, 0, 0),
+      isoToScreen(ROOM_SIZE, 0, 0),
+      isoToScreen(ROOM_SIZE, 0, 11),
+      isoToScreen(0, 0, 11),
+    ],
+    wp.wainscotRight
+  );
+
+  const bl0 = isoToScreen(0, 0, 11);
+  const bl1 = isoToScreen(0, ROOM_SIZE, 11);
+  const br1 = isoToScreen(ROOM_SIZE, 0, 11);
+  drawPixelLine(ctx, bl0.x, bl0.y, bl1.x, bl1.y, wp.trimLeft);
+  drawPixelLine(ctx, bl0.x, bl0.y, br1.x, br1.y, wp.trimRight);
+
+  // Corner wood beam
+  const c0 = isoToScreen(0, 0, 0);
+  const cTop = isoToScreen(0, 0, WALL_H);
+  px(
+    ctx,
+    c0.x - 1,
+    cTop.y,
+    equipped.wallpaper === 'STARRY_NIGHT' ? '#6D546F' : '#C28952',
+    2,
+    WALL_H
+  );
+
+  // Floor bedding
+  drawFloorBedding(ctx, equipped.bedding);
+
+  // Window & Sun/Moon Beams
+  drawSunlitWindowAndBeams(ctx, equipped.wallpaper, now);
+
+  // Right Wall Decor
+  drawRightWallDecor(ctx);
+
+  // Starry night fairy string lights on top of walls
+  if (equipped.wallpaper === 'STARRY_NIGHT') {
+    drawStarryStringLights(ctx, now);
+  }
+
+  // Outer Honey-Wood Diorama Cutaway Frame
+  const fL = isoToScreen(0, ROOM_SIZE, 0);
+  const fC = isoToScreen(ROOM_SIZE, ROOM_SIZE, 0);
+  const fR = isoToScreen(ROOM_SIZE, 0, 0);
+  const baseDepth = 14;
+
+  fillIsoQuad(
+    ctx,
+    [
+      { x: fL.x, y: fL.y },
+      { x: fC.x, y: fC.y },
+      { x: fC.x, y: fC.y + baseDepth },
+      { x: fL.x, y: fL.y + baseDepth },
+    ],
+    '#8A572C'
+  );
+  fillIsoQuad(
+    ctx,
+    [
+      { x: fL.x, y: fL.y },
+      { x: fC.x, y: fC.y },
+      { x: fC.x, y: fC.y + 4 },
+      { x: fL.x, y: fL.y + 4 },
+    ],
+    equipped.bedding === 'MEADOW_GRASS'
+      ? '#8FB856'
+      : equipped.bedding === 'MARSHMALLOW_PINK'
+      ? '#E5B4C6'
+      : '#DCC59E'
+  );
+
+  fillIsoQuad(
+    ctx,
+    [
+      { x: fC.x, y: fC.y },
+      { x: fR.x, y: fR.y },
+      { x: fR.x, y: fR.y + baseDepth },
+      { x: fC.x, y: fC.y + baseDepth },
+    ],
+    '#A46B39'
+  );
+  fillIsoQuad(
+    ctx,
+    [
+      { x: fC.x, y: fC.y },
+      { x: fR.x, y: fR.y },
+      { x: fR.x, y: fR.y + 4 },
+      { x: fC.x, y: fC.y + 4 },
+    ],
+    equipped.bedding === 'MEADOW_GRASS'
+      ? '#A3CA66'
+      : equipped.bedding === 'MARSHMALLOW_PINK'
+      ? '#F2C7D7'
+      : '#E8D4B2'
+  );
+
+  const tB = isoToScreen(0, 0, WALL_H);
+  const tL = isoToScreen(0, ROOM_SIZE, WALL_H);
+  const tR = isoToScreen(ROOM_SIZE, 0, WALL_H);
+
+  fillIsoQuad(
+    ctx,
+    [
+      { x: tL.x - 4, y: tL.y - 2 },
+      { x: tL.x, y: tL.y },
+      { x: fL.x, y: fL.y + baseDepth },
+      { x: fL.x - 4, y: fL.y + baseDepth - 2 },
+    ],
+    '#744620'
+  );
+  fillIsoQuad(
+    ctx,
+    [
+      { x: tR.x, y: tR.y },
+      { x: tR.x + 4, y: tR.y - 2 },
+      { x: fR.x + 4, y: fR.y + baseDepth - 2 },
+      { x: fR.x, y: fR.y + baseDepth },
+    ],
+    '#8E592C'
+  );
+  fillIsoQuad(
+    ctx,
+    [
+      { x: tB.x, y: tB.y - 4 },
+      { x: tB.x, y: tB.y },
+      { x: tL.x, y: tL.y },
+      { x: tL.x - 4, y: tL.y - 2 },
+    ],
+    '#C48951'
+  );
+  fillIsoQuad(
+    ctx,
+    [
+      { x: tB.x, y: tB.y - 4 },
+      { x: tR.x + 4, y: tR.y - 2 },
+      { x: tR.x, y: tR.y },
+      { x: tB.x, y: tB.y },
+    ],
+    '#D69C63'
+  );
+
+  drawPixelLine(ctx, tB.x, tB.y - 4, tL.x - 4, tL.y - 2, '#5C3719');
+  drawPixelLine(ctx, tB.x, tB.y - 4, tR.x + 4, tR.y - 2, '#5C3719');
+  drawPixelLine(ctx, tL.x - 4, tL.y - 2, fL.x - 4, fL.y + baseDepth - 2, '#5C3719');
+  drawPixelLine(ctx, tR.x + 4, tR.y - 2, fR.x + 4, fR.y + baseDepth - 2, '#5C3719');
+  drawPixelLine(ctx, fL.x - 4, fL.y + baseDepth - 2, fC.x, fC.y + baseDepth, '#5C3719');
+  drawPixelLine(ctx, fC.x, fC.y + baseDepth, fR.x + 4, fR.y + baseDepth - 2, '#5C3719');
+}
+
 function drawRightWallDecor(ctx: CanvasRenderingContext2D) {
-  // Small framed sunflower picture at u = 1.7..3.3, z = 42..56
+  // Sunflower frame
   fillIsoQuad(
     ctx,
     [
@@ -541,13 +838,12 @@ function drawRightWallDecor(ctx: CanvasRenderingContext2D) {
     ],
     '#FFF6DE'
   );
-  // Tiny pixel sunflower in frame
   const sf = isoToScreen(2.5, 0, 49);
   px(ctx, sf.x - 1, sf.y - 2, '#F7BE38', 3, 3);
   px(ctx, sf.x, sf.y - 1, '#754621', 1, 1);
   px(ctx, sf.x, sf.y + 1, '#6CA955', 1, 3);
 
-  // Small honey-wood wall shelf with eco plant at u = 7.2..9.0, z = 43
+  // Wall plant shelf
   fillIsoQuad(
     ctx,
     [
@@ -568,7 +864,6 @@ function drawRightWallDecor(ctx: CanvasRenderingContext2D) {
     ],
     '#965E2E'
   );
-  // Terracotta mini pot + trailing green pixel leaves
   const pot = isoToScreen(8.1, 0.35, 43);
   px(ctx, pot.x - 3, pot.y - 4, '#C86D44', 6, 4);
   px(ctx, pot.x - 4, pot.y - 5, '#DF8358', 8, 2);
@@ -579,122 +874,200 @@ function drawRightWallDecor(ctx: CanvasRenderingContext2D) {
 }
 
 function drawWaterBottle(ctx: CanvasRenderingContext2D, equipped: EquippedDecor) {
-  // Mounted on right wall at u = 5.4, v = 0.45
   const p = isoToScreen(5.4, 0.45, 14);
-  const isCarrot = equipped.bottle === 'CARROT';
 
-  // Wooden wall holder ring
+  // Wooden wall holder bracket
   px(ctx, p.x - 5, p.y - 15, '#8A572A', 10, 3);
 
-  if (isCarrot) {
-    // Carrot-shaped water bottle
-    // Green leafy top
+  if (equipped.bottle === 'CARROT') {
     px(ctx, p.x - 3, p.y - 28, '#5CA94A', 2, 4);
     px(ctx, p.x - 1, p.y - 30, '#78C762', 2, 6);
     px(ctx, p.x + 1, p.y - 28, '#5CA94A', 2, 4);
-    // Carrot orange body
     px(ctx, p.x - 4, p.y - 24, '#6B3E1C', 8, 16);
     px(ctx, p.x - 3, p.y - 23, '#F58534', 6, 14);
     px(ctx, p.x - 2, p.y - 22, '#FFA95E', 2, 11);
     px(ctx, p.x + 1, p.y - 19, '#D9631B', 2, 1);
     px(ctx, p.x, p.y - 15, '#D9631B', 2, 1);
-    // Taper bottom
     px(ctx, p.x - 2, p.y - 8, '#6B3E1C', 4, 2);
     px(ctx, p.x - 1, p.y - 8, '#F58534', 2, 2);
+  } else if (equipped.bottle === 'STRAWBERRY') {
+    // Leafy green calyx cap
+    px(ctx, p.x - 4, p.y - 27, '#58A84C', 8, 3);
+    px(ctx, p.x - 2, p.y - 29, '#77C968', 4, 2);
+    // Plump red strawberry body
+    px(ctx, p.x - 5, p.y - 24, '#6E3238', 10, 13);
+    px(ctx, p.x - 4, p.y - 11, '#6E3238', 8, 3);
+    px(ctx, p.x - 2, p.y - 8, '#6E3238', 4, 2);
+    px(ctx, p.x - 4, p.y - 23, '#EB5869', 8, 12);
+    px(ctx, p.x - 3, p.y - 11, '#EB5869', 6, 3);
+    px(ctx, p.x - 1, p.y - 8, '#EB5869', 2, 1);
+    // Highlight & golden seeds
+    px(ctx, p.x - 3, p.y - 22, '#FF8F9C', 2, 6);
+    px(ctx, p.x + 1, p.y - 20, '#FFE384', 1, 1);
+    px(ctx, p.x - 1, p.y - 17, '#FFE384', 1, 1);
+    px(ctx, p.x + 2, p.y - 14, '#FFE384', 1, 1);
+    px(ctx, p.x - 2, p.y - 12, '#FFE384', 1, 1);
+  } else if (equipped.bottle === 'HONEY_BEAR') {
+    // Cute bear ears on top
+    px(ctx, p.x - 5, p.y - 28, '#6B421B', 4, 4);
+    px(ctx, p.x + 1, p.y - 28, '#6B421B', 4, 4);
+    px(ctx, p.x - 4, p.y - 27, '#F0B24D', 2, 2);
+    px(ctx, p.x + 2, p.y - 27, '#F0B24D', 2, 2);
+    // Bear head + honey tummy
+    px(ctx, p.x - 5, p.y - 25, '#6B421B', 10, 18);
+    px(ctx, p.x - 4, p.y - 24, '#F0B24D', 8, 16);
+    px(ctx, p.x - 3, p.y - 23, '#FFD982', 2, 13); // honey shine
+    // Cute bear eyes & cream snout
+    px(ctx, p.x - 2, p.y - 21, '#543318', 1, 1);
+    px(ctx, p.x + 1, p.y - 21, '#543318', 1, 1);
+    px(ctx, p.x - 2, p.y - 19, '#FFF4D6', 4, 2);
+    px(ctx, p.x - 1, p.y - 19, '#543318', 2, 1);
+    // Honey label band
+    px(ctx, p.x - 3, p.y - 14, '#FFF2C8', 6, 4);
+    px(ctx, p.x - 2, p.y - 13, '#D68027', 4, 2);
   } else {
-    // Classic clear glass bottle with blue water
-    // Cap
+    // Classic clear glass bottle
     px(ctx, p.x - 3, p.y - 26, '#7C8B99', 6, 3);
     px(ctx, p.x - 2, p.y - 27, '#A8B7C5', 4, 2);
-    // Bottle outline & glass
     px(ctx, p.x - 4, p.y - 23, '#5C4433', 8, 16);
-    px(ctx, p.x - 3, p.y - 22, '#E6F7FF', 6, 5); // air at top
-    px(ctx, p.x - 3, p.y - 17, '#8CD4F4', 6, 10); // fresh water
-    px(ctx, p.x - 2, p.y - 21, '#FFFFFF', 1, 12); // glass shine
-    px(ctx, p.x + 1, p.y - 15, '#D4F2FF', 1, 1); // bubble
+    px(ctx, p.x - 3, p.y - 22, '#E6F7FF', 6, 5);
+    px(ctx, p.x - 3, p.y - 17, '#8CD4F4', 6, 10);
+    px(ctx, p.x - 2, p.y - 21, '#FFFFFF', 1, 12);
+    px(ctx, p.x + 1, p.y - 15, '#D4F2FF', 1, 1);
   }
 
-  // Metal ball-tip drinking nozzle extending down-front toward hamster
+  // Ball-tip nozzle
   px(ctx, p.x - 1, p.y - 7, '#6D7A86', 2, 4);
   px(ctx, p.x - 2, p.y - 4, '#B9C5CF', 2, 3);
   px(ctx, p.x - 3, p.y - 2, '#DCE6EE', 2, 2);
-  // Tiny glistening water drop on tip
   px(ctx, p.x - 3, p.y, '#70CCF5', 1, 1);
 }
 
 function drawFoodBowl(ctx: CanvasRenderingContext2D) {
-  const c = isoToScreen(7.4, 6.8, 0);
-  // Shadow
+  const c = isoToScreen(7.6, 6.9, 0);
   px(ctx, c.x - 8, c.y + 1, 'rgba(110, 74, 42, 0.22)', 16, 5);
-  // Terracotta / cream ceramic bowl
   px(ctx, c.x - 7, c.y - 3, '#6C4223', 14, 6);
   px(ctx, c.x - 6, c.y - 2, '#D97B4C', 12, 4);
   px(ctx, c.x - 7, c.y - 5, '#6C4223', 14, 3);
   px(ctx, c.x - 6, c.y - 4, '#FFF2DC', 12, 2);
-  // Heap of delicious seeds & treats
   px(ctx, c.x - 5, c.y - 6, '#F2C15A', 10, 2);
-  px(ctx, c.x - 3, c.y - 7, '#7D6A58', 2, 2); // sunflower seed
-  px(ctx, c.x + 1, c.y - 7, '#F7A252', 2, 2); // corn/carrot bit
-  px(ctx, c.x - 1, c.y - 6, '#E86E78', 2, 1); // dried berry
+  px(ctx, c.x - 3, c.y - 7, '#7D6A58', 2, 2);
+  px(ctx, c.x + 1, c.y - 7, '#F7A252', 2, 2);
+  px(ctx, c.x - 1, c.y - 6, '#E86E78', 2, 1);
 }
 
 function drawEcoProps(ctx: CanvasRenderingContext2D) {
-  // Apple-wood chew stick & pebbles near (u=7.8, v=3.3)
-  const s = isoToScreen(7.8, 3.3, 0);
+  // Natural apple-wood chew stick & smooth river pebbles along right side
+  const s = isoToScreen(8.5, 4.7, 0);
   px(ctx, s.x - 5, s.y, '#A26D3D', 10, 2);
   px(ctx, s.x - 4, s.y - 1, '#C58A52', 8, 1);
-  px(ctx, s.x + 6, s.y + 2, '#B6AA99', 4, 2);
-  px(ctx, s.x + 7, s.y + 1, '#D1C7B7', 2, 1);
-
-  // Ecological wheatgrass/clover planter box near (u=4.5, v=8.4)
-  const g = isoToScreen(4.5, 8.4, 0);
-  px(ctx, g.x - 7, g.y - 4, '#6E4523', 14, 6);
-  px(ctx, g.x - 6, g.y - 3, '#B77D47', 12, 4);
-  px(ctx, g.x - 5, g.y - 4, '#7E5434', 10, 2);
-  // Fresh clover & grass blades
-  px(ctx, g.x - 5, g.y - 7, '#6DB857', 2, 3);
-  px(ctx, g.x - 2, g.y - 8, '#89CF6E', 2, 4);
-  px(ctx, g.x + 1, g.y - 7, '#6DB857', 2, 3);
-  px(ctx, g.x + 3, g.y - 9, '#89CF6E', 2, 5);
-  px(ctx, g.x, g.y - 6, '#F7C948', 1, 1); // tiny dandelion bloom
+  px(ctx, s.x - 2, s.y + 3, '#B6AA99', 4, 2);
+  px(ctx, s.x - 1, s.y + 2, '#D1C7B7', 2, 1);
 }
 
-function drawFloorToy(ctx: CanvasRenderingContext2D, equipped: EquippedDecor) {
-  const p = isoToScreen(1.9, 7.3, 0);
-  if (equipped.toy === 'RAINBOW_WHEEL') {
-    // Rainbow wooden arch bridge toy + cozy cushion
-    px(ctx, p.x - 10, p.y + 2, 'rgba(110, 74, 42, 0.2)', 20, 5);
-    const colors = ['#F48383', '#F7B466', '#F7DB6A', '#7FD29E', '#7BBDF2', '#B296E6'];
-    for (let i = 0; i < 6; i++) {
-      const bx = p.x - 9 + i * 3;
-      const archLift = Math.round(Math.sin((i / 5) * Math.PI) * 6);
-      px(ctx, bx, p.y - 4 - archLift, '#643E24', 3, 7 + Math.round(archLift * 0.4));
-      px(ctx, bx, p.y - 3 - archLift, colors[i], 3, 5);
-    }
-    // Cozy cream star pillow beside arch
-    px(ctx, p.x + 7, p.y + 1, '#FFF3DC', 6, 4);
-    px(ctx, p.x + 9, p.y + 2, '#F49AB0', 2, 2);
-    return;
-  }
-
-  // Default: Cozy Honey-Wood Ecological Hideout House (原木小窝)
+function drawWoodHouse(ctx: CanvasRenderingContext2D) {
+  const p = isoToScreen(1.8, 7.6, 0);
   px(ctx, p.x - 12, p.y + 2, 'rgba(110, 74, 42, 0.22)', 24, 6);
-  // House body
   px(ctx, p.x - 10, p.y - 12, '#6A4121', 20, 15);
   px(ctx, p.x - 9, p.y - 11, '#D3975C', 18, 13);
-  px(ctx, p.x + 2, p.y - 11, '#B87C44', 7, 13); // right side shade
-  // Sloped cozy roof
+  px(ctx, p.x + 2, p.y - 11, '#B87C44', 7, 13);
   px(ctx, p.x - 12, p.y - 15, '#6A4121', 24, 4);
   px(ctx, p.x - 11, p.y - 14, '#A86C38', 22, 3);
   px(ctx, p.x - 9, p.y - 18, '#6A4121', 18, 4);
   px(ctx, p.x - 8, p.y - 17, '#BA7D47', 16, 3);
-  // Green moss / leaf accent on roof
   px(ctx, p.x - 7, p.y - 18, '#77BD5E', 5, 2);
   px(ctx, p.x - 5, p.y - 19, '#93D677', 3, 1);
-  // Arched cozy doorway with bedding peeking out
   px(ctx, p.x - 6, p.y - 7, '#4B2E19', 7, 9);
   px(ctx, p.x - 5, p.y - 8, '#4B2E19', 5, 2);
   px(ctx, p.x - 5, p.y, '#F3E5CC', 5, 2);
+}
+
+function drawSandBathWithOptionalHamster(
+  ctx: CanvasRenderingContext2D,
+  state: RenderContextState,
+  hamsterInside: boolean
+) {
+  const c = isoToScreen(7.6, 2.3, 0);
+  // Shadow
+  px(ctx, c.x - 11, c.y + 1, 'rgba(95, 65, 38, 0.22)', 22, 6);
+  // Ceramic tub back & base
+  px(ctx, c.x - 10, c.y - 5, '#466882', 20, 8);
+  px(ctx, c.x - 9, c.y - 4, '#6FB7DB', 18, 6);
+  // Top rim
+  px(ctx, c.x - 11, c.y - 7, '#466882', 22, 3);
+  px(ctx, c.x - 10, c.y - 6, '#DDF4FF', 20, 2);
+  // Fine sparkling cream-white bath sand inside
+  px(ctx, c.x - 8, c.y - 6, '#FAF1DF', 16, 3);
+  px(ctx, c.x - 6, c.y - 5, '#EFE0C2', 5, 1);
+  px(ctx, c.x + 2, c.y - 5, '#FFFFFF', 2, 1);
+
+  if (hamsterInside) {
+    const wiggleX = Math.round(Math.sin(state.now * 0.025) * 2);
+    drawPixelHamsterAtScreen(ctx, c.x + wiggleX, c.y - 2, state, false);
+  }
+
+  // Front lip of blue ceramic tub (so hamster looks tucked inside the sand!)
+  px(ctx, c.x - 9, c.y - 2, '#6FB7DB', 18, 4);
+  px(ctx, c.x - 8, c.y - 2, '#9AD4F0', 16, 1);
+  px(ctx, c.x - 10, c.y + 2, '#466882', 20, 1);
+
+  // Tiny wooden sand scoop resting on right rim
+  px(ctx, c.x + 8, c.y - 8, '#B87E48', 3, 2);
+  px(ctx, c.x + 10, c.y - 9, '#DDA46B', 2, 2);
+}
+
+function drawSeesaw(ctx: CanvasRenderingContext2D, now: number) {
+  const c = isoToScreen(5.3, 4.6, 0);
+  // Shadow
+  px(ctx, c.x - 12, c.y + 2, 'rgba(105, 70, 38, 0.2)', 24, 4);
+  // Triangular fulcrum
+  px(ctx, c.x - 3, c.y - 3, '#6D4322', 6, 5);
+  px(ctx, c.x - 2, c.y - 2, '#A86E37', 4, 3);
+  // Gently tilted plank
+  const tilt = Math.round(Math.sin(now * 0.002) * 1.5);
+  drawPixelLine(ctx, c.x - 11, c.y - 5 + tilt, c.x + 11, c.y - 1 - tilt, '#6D4322');
+  drawPixelLine(ctx, c.x - 11, c.y - 4 + tilt, c.x + 11, c.y - tilt, '#E8B67A');
+  drawPixelLine(ctx, c.x - 11, c.y - 3 + tilt, c.x + 11, c.y + 1 - tilt, '#C4884E');
+  // Little side stoppers
+  px(ctx, c.x - 10, c.y - 6 + tilt, '#F48A8A', 2, 2);
+  px(ctx, c.x + 9, c.y - 2 - tilt, '#7BC99A', 2, 2);
+}
+
+function drawWoodBridge(ctx: CanvasRenderingContext2D) {
+  const c = isoToScreen(3.6, 5.6, 0);
+  px(ctx, c.x - 12, c.y + 2, 'rgba(105, 70, 38, 0.2)', 24, 4);
+  // Arched wooden logs across
+  const heights = [3, 6, 8, 9, 8, 6, 3];
+  for (let i = 0; i < heights.length; i++) {
+    const lx = c.x - 10 + i * 3;
+    const h = heights[i];
+    px(ctx, lx, c.y - h, '#5E391D', 3, h + 2);
+    px(ctx, lx, c.y - h + 1, i % 2 === 0 ? '#CE9258' : '#B97C44', 2, h);
+    px(ctx, lx, c.y - h + 1, '#ECC08E', 2, 1);
+  }
+}
+
+function drawSucculentPot(ctx: CanvasRenderingContext2D) {
+  const c = isoToScreen(4.7, 8.6, 0);
+  // Shadow
+  px(ctx, c.x - 8, c.y + 2, 'rgba(105, 70, 38, 0.22)', 16, 4);
+  // Mini wooden pedestal table (桌面)
+  px(ctx, c.x - 6, c.y - 4, '#6A4121', 2, 6);
+  px(ctx, c.x + 4, c.y - 4, '#6A4121', 2, 6);
+  px(ctx, c.x - 8, c.y - 6, '#6A4121', 16, 3);
+  px(ctx, c.x - 7, c.y - 5, '#D3975C', 14, 2);
+  // Terracotta pot
+  px(ctx, c.x - 4, c.y - 10, '#6E3F24', 8, 4);
+  px(ctx, c.x - 3, c.y - 9, '#D97B4C', 6, 3);
+  px(ctx, c.x - 5, c.y - 11, '#E89266', 10, 2);
+  // Plump pixel succulent rosette + rose-pink tips
+  px(ctx, c.x - 5, c.y - 14, '#6DB857', 4, 3);
+  px(ctx, c.x + 1, c.y - 14, '#6DB857', 4, 3);
+  px(ctx, c.x - 3, c.y - 16, '#89CF6E', 6, 4);
+  px(ctx, c.x - 1, c.y - 17, '#A6E688', 2, 3);
+  px(ctx, c.x - 5, c.y - 14, '#F29AB0', 1, 1);
+  px(ctx, c.x + 4, c.y - 14, '#F29AB0', 1, 1);
+  px(ctx, c.x, c.y - 17, '#F29AB0', 1, 1);
 }
 
 function drawWheelWithOptionalHamster(
@@ -702,22 +1075,19 @@ function drawWheelWithOptionalHamster(
   state: RenderContextState,
   hamsterInside: boolean
 ) {
-  const c = isoToScreen(2.1, 2.2, 0);
-  const isRainbow = state.equipped.toy === 'RAINBOW_WHEEL';
+  const c = isoToScreen(2.1, 2.0, 0);
+  const isRainbow = state.equipped.placedToys.includes('RAINBOW_WHEEL');
   const r = 14;
   const cx = c.x;
   const cy = c.y - 16;
 
-  // Ground shadow & wooden A-frame stand base
   px(ctx, cx - 12, c.y + 1, 'rgba(110, 74, 42, 0.22)', 24, 4);
   px(ctx, cx - 11, c.y - 2, '#6A4121', 22, 4);
   px(ctx, cx - 10, c.y - 1, '#B47942', 20, 2);
 
-  // Back support strut
   drawPixelLine(ctx, cx - 7, c.y - 2, cx, cy, '#7D4E26');
   drawPixelLine(ctx, cx + 7, c.y - 2, cx, cy, '#7D4E26');
 
-  // Wheel back inner disk
   for (let dy = -r; dy <= r; dy++) {
     for (let dx = -r; dx <= r; dx++) {
       const dist = Math.sqrt(dx * dx + dy * dy);
@@ -738,27 +1108,17 @@ function drawWheelWithOptionalHamster(
     }
   }
 
-  // Rotating wheel spokes (behind hamster)
   for (let i = 0; i < 6; i++) {
     const a = state.hamster.wheelAngle + (i * Math.PI) / 3;
     const ex = cx + Math.cos(a) * (r - 3);
     const ey = cy + Math.sin(a) * (r - 3);
-    drawPixelLine(
-      ctx,
-      cx,
-      cy,
-      ex,
-      ey,
-      isRainbow ? '#E8CBB1' : '#D5A776'
-    );
+    drawPixelLine(ctx, cx, cy, ex, ey, isRainbow ? '#E8CBB1' : '#D5A776');
   }
 
-  // If hamster is running on wheel, render hamster inside the lower half of wheel!
   if (hamsterInside) {
     drawPixelHamsterAtScreen(ctx, cx, cy + 12, state, true);
   }
 
-  // Center wooden hub nut & rainbow pennant charm
   px(ctx, cx - 2, cy - 2, '#6A4121', 4, 4);
   px(ctx, cx - 1, cy - 1, isRainbow ? '#FFE066' : '#E3B079', 2, 2);
 }
@@ -773,25 +1133,21 @@ function drawLitter(
   const p = isoToScreen(item.u, item.v, 0);
 
   if (hovered) {
-    // Soft highlight ring under hovered litter
     px(ctx, p.x - 5, p.y - 1, '#FFE680', 10, 4);
   }
 
   if (item.kind === 'POOP') {
-    // Little pixel brown poop pellet
     px(ctx, p.x - 3, p.y, 'rgba(90, 56, 30, 0.25)', 6, 2);
     px(ctx, p.x - 2, p.y - 3, '#5C3A21', 4, 3);
     px(ctx, p.x - 1, p.y - 4, '#5C3A21', 2, 1);
     px(ctx, p.x - 1, p.y - 2, '#855736', 2, 1);
   } else {
-    // Striped sunflower seed shell (瓜子壳)
     px(ctx, p.x - 3, p.y, 'rgba(90, 56, 30, 0.22)', 6, 2);
     px(ctx, p.x - 3, p.y - 2, '#594638', 5, 2);
     px(ctx, p.x - 2, p.y - 3, '#D8CFC2', 3, 2);
     px(ctx, p.x - 1, p.y - 2, '#4A382C', 1, 1);
   }
 
-  // Buzzing flies when cleanliness <= 40!
   if (isDirtyAlert) {
     for (let f = 0; f < 2; f++) {
       const t = now * 0.008 + f * 3.1 + item.u * 2;
@@ -807,9 +1163,9 @@ export function getHamsterDimensions(weight: number) {
   const fat = Math.max(0, Math.min(1, (weight - MIN_WEIGHT) / (MAX_WEIGHT - MIN_WEIGHT)));
   return {
     fat,
-    rx: 6.2 + fat * 4.8, // 6.2px half-width (20g) -> 11.0px half-width (130g)
-    ry: 7.4 + fat * 3.2, // 7.4px half-height (20g) -> 10.6px half-height (130g)
-    mochiSpread: fat * 3.2, // puddles softly onto floor at higher weight!
+    rx: 6.2 + fat * 4.8,
+    ry: 7.4 + fat * 3.2,
+    mochiSpread: fat * 3.2,
     cheekBulge: fat * 2.4,
   };
 }
@@ -828,18 +1184,18 @@ function drawPixelHamsterAtScreen(
 
   const { fat, rx, ry, mochiSpread, cheekBulge } = getHamsterDimensions(state.weight);
 
-  // Combine gentle idle breathing with jelly squash & stretch spring
   const breath = Math.sin(now * 0.0042) * 0.038;
   const hopBounce =
     hamster.action === 'WALKING' || hamster.action === 'WHEEL'
       ? Math.abs(Math.sin(hamster.walkFrame * 0.5)) * 1.5
       : 0;
 
-  const scaleY = Math.max(0.7, Math.min(1.25, hamster.squashY - breath));
-  const scaleX = 1 + (1 - scaleY) * 0.85; // volume-preserving mochi squish!
+  // Napping squishes softly flat onto bedding
+  const napSquash = hamster.action === 'NAPPING' ? 0.12 : 0;
+  const scaleY = Math.max(0.7, Math.min(1.25, hamster.squashY - breath - napSquash));
+  const scaleX = 1 + (1 - scaleY) * 0.85;
 
-  // Floor shadow
-  if (!inWheel) {
+  if (!inWheel && hamster.action !== 'SAND_BATHING') {
     const shadowHalfW = Math.round((rx + mochiSpread * 0.7) * scaleX);
     px(
       ctx,
@@ -855,28 +1211,24 @@ function drawPixelHamsterAtScreen(
   const totalH = Math.ceil((ry * 2 + 5) * scaleY);
   const totalHalfW = Math.ceil((rx + mochiSpread + cheekBulge + 4) * scaleX);
 
-  // Helper to evaluate logical mochi body SDF at unscaled coordinates (lx, ly)
-  // where (0, 0) is bottom-center touching the bedding, and negative ly goes up.
   const bodyCenterY = -ry;
-  const sampleBody = (lx: number, ly: number): 'NONE' | 'OUTLINE' | 'FUR' | 'SHADE' | 'HIGHLIGHT' | 'BELLY' | 'STRIPE' => {
-    const ny = (ly - bodyCenterY) / ry; // -1 (top of head) to +1 (bottom on bedding)
+  const sampleBody = (
+    lx: number,
+    ly: number
+  ): 'NONE' | 'OUTLINE' | 'FUR' | 'SHADE' | 'HIGHLIGHT' | 'BELLY' | 'STRIPE' => {
+    const ny = (ly - bodyCenterY) / ry;
     if (ny < -1.06 || ny > 1.04) return 'NONE';
 
-    // Pear / rice-ball / mochi-pancake horizontal profile
     let widthFactor = 1.0;
     if (ny < -0.25) {
-      // Narrower cute rounded head at top
       widthFactor = 0.78 + (ny + 0.25) * -0.08;
     } else if (ny >= -0.25 && ny <= 0.15) {
-      // Chubby cheeks bulge!
       widthFactor = 0.92 + (cheekBulge / rx) * 0.48;
     } else {
-      // Pear widening & mochi bottom spread onto bedding!
       const bottomProgress = (ny - 0.15) / 0.85;
       widthFactor = 0.96 + (mochiSpread / rx) * Math.sin(bottomProgress * Math.PI * 0.78);
     }
 
-    // Flatten slightly at the very bottom row so it rests like soft mochi on bedding
     const yNorm = ny > 0.72 ? (ny - 0.72) / 0.32 : 0;
     const localRx = Math.max(2, rx * widthFactor * (1 - yNorm * yNorm * 0.24));
     const distSq = (lx / localRx) * (lx / localRx) + ny * ny * 0.94;
@@ -884,20 +1236,21 @@ function drawPixelHamsterAtScreen(
     if (distSq > 1.18) return 'NONE';
     if (distSq > 0.92 || ny > 0.94) return 'OUTLINE';
 
-    // Inside silhouette! Determine coat vs cream-white belly vs dorsal stripes
     const bellyTopY = -ry * 0.55;
     const bellyWidth = localRx * (0.68 + fat * 0.08);
     const facingShift = hamster.facing * 0.6;
     const bx = lx - facingShift;
 
-    // Cream white belly dome covering front lower half
-    if (ly > bellyTopY && Math.abs(bx) < bellyWidth * Math.sin(Math.min(1, (ly - bellyTopY) / (ry * 1.25)) * Math.PI * 0.62 + 0.35)) {
-      // Soft belly bottom shading
+    if (
+      ly > bellyTopY &&
+      Math.abs(bx) <
+        bellyWidth *
+          Math.sin(Math.min(1, (ly - bellyTopY) / (ry * 1.25)) * Math.PI * 0.62 + 0.35)
+    ) {
       if (ny > 0.78) return 'SHADE';
       return 'BELLY';
     }
 
-    // Dorsal stripes on crown / upper back
     if (palette.stripeColor && ny < -0.35) {
       if (palette.stripeCount === 1 && Math.abs(lx + hamster.facing * 0.5) < 1.15) {
         return 'STRIPE';
@@ -913,13 +1266,11 @@ function drawPixelHamsterAtScreen(
       }
     }
 
-    // Soft top highlight & lower shade
     if (ny < -0.58 && lx * hamster.facing < 1) return 'HIGHLIGHT';
     if (ny > 0.65) return 'SHADE';
     return 'FUR';
   };
 
-  // Rasterize pixel-snapped body using inverse squash/stretch
   for (let py = -totalH; py <= 1; py++) {
     for (let pxOff = -totalHalfW; pxOff <= totalHalfW; pxOff++) {
       const lx = pxOff / scaleX;
@@ -938,7 +1289,7 @@ function drawPixelHamsterAtScreen(
     }
   }
 
-  // Ears (droop if neglected, perked up if happy/normal)
+  // Ears
   const headTopY = Math.round(drawY - ry * 2 * scaleY);
   const earSpan = Math.round((rx * 0.56) * scaleX);
   const earDroop = isNeglected ? 3 : 0;
@@ -947,96 +1298,100 @@ function drawPixelHamsterAtScreen(
     const ex = sx + side * earSpan;
     const ey = headTopY + 1 + earDroop;
     if (isNeglected) {
-      // Drooping sad ear angled outward-down
       px(ctx, ex + side, ey, palette.outline, 4, 3);
       px(ctx, ex + side, ey + 1, palette.earOuter, 3, 2);
       px(ctx, ex + side * 2, ey + 1, palette.earInner, 1, 1);
     } else {
-      // Cute round perky ear with pink inner ear
       px(ctx, ex - 2, ey - 2, palette.outline, 4, 4);
       px(ctx, ex - 1, ey - 1, palette.earOuter, 2, 3);
       px(ctx, ex - 1, ey, palette.earInner, 2, 2);
     }
   }
 
-  // Face coordinates (transformed by scaleX/scaleY)
+  // Face
   const faceCenterX = Math.round(sx + hamster.facing * 1);
   const eyeY = Math.round(drawY - ry * 1.28 * scaleY);
   const eyeSpread = Math.max(3, Math.round((2.6 + fat * 1.0) * scaleX));
   const isBlinking = now < hamster.blinkUntil;
 
-  // Rosy pixel cheeks
+  // Rosy cheeks
   px(ctx, faceCenterX - eyeSpread - 2, eyeY + 2, palette.blush, 2, 1);
   px(ctx, faceCenterX + eyeSpread + 1, eyeY + 2, palette.blush, 2, 1);
 
-  // Eyes (beady bean eyes, happy squint when petted, teary droop when neglected)
-  if (hamster.action === 'PETTED') {
-    // Happy curved ^ ^ eyes
+  if (hamster.action === 'PETTED' || hamster.action === 'SAND_BATHING') {
     px(ctx, faceCenterX - eyeSpread - 1, eyeY, palette.eye, 2, 1);
     px(ctx, faceCenterX - eyeSpread, eyeY - 1, palette.eye, 1, 1);
     px(ctx, faceCenterX + eyeSpread, eyeY, palette.eye, 2, 1);
     px(ctx, faceCenterX + eyeSpread, eyeY - 1, palette.eye, 1, 1);
+  } else if (hamster.action === 'NAPPING') {
+    // Peaceful closed sleepy eyes
+    px(ctx, faceCenterX - eyeSpread - 1, eyeY + 1, palette.eye, 2, 1);
+    px(ctx, faceCenterX + eyeSpread, eyeY + 1, palette.eye, 2, 1);
   } else if (isNeglected) {
-    // Sad droopy eyes + tiny tear
     px(ctx, faceCenterX - eyeSpread - 1, eyeY + 1, palette.eye, 2, 1);
     px(ctx, faceCenterX - eyeSpread, eyeY, palette.eye, 1, 1);
     px(ctx, faceCenterX + eyeSpread, eyeY + 1, palette.eye, 2, 1);
     px(ctx, faceCenterX + eyeSpread, eyeY, palette.eye, 1, 1);
     px(ctx, faceCenterX - eyeSpread - 1, eyeY + 2, '#7AC8F5', 1, 1);
-  } else if (isBlinking) {
+  } else if (isBlinking || (hamster.action === 'GROOMING' && Math.floor(now / 220) % 2 === 0)) {
     px(ctx, faceCenterX - eyeSpread - 1, eyeY + 1, palette.eye, 2, 1);
     px(ctx, faceCenterX + eyeSpread, eyeY + 1, palette.eye, 2, 1);
   } else {
-    // Sparkling bean eyes (豆豆眼)
     px(ctx, faceCenterX - eyeSpread - 1, eyeY, palette.eye, 2, 2);
     px(ctx, faceCenterX - eyeSpread - 1, eyeY, '#FFFFFF', 1, 1);
     px(ctx, faceCenterX + eyeSpread, eyeY, palette.eye, 2, 2);
     px(ctx, faceCenterX + eyeSpread, eyeY, '#FFFFFF', 1, 1);
   }
 
-  // Tiny pink nose & cute 'w' mouth
-  px(ctx, faceCenterX, eyeY + 2, palette.nose, 2, 1);
+  // Nose & mouth
+  const noseOffset =
+    hamster.action === 'SNIFFING' ? Math.round(Math.sin(now * 0.03) * 1) : 0;
+  px(ctx, faceCenterX, eyeY + 2 + noseOffset, palette.nose, 2, 1);
   if (isNeglected) {
     px(ctx, faceCenterX, eyeY + 4, palette.outline, 2, 1);
-  } else {
+  } else if (hamster.action !== 'NAPPING') {
     px(ctx, faceCenterX - 1, eyeY + 3, palette.outline, 1, 1);
     px(ctx, faceCenterX + 1, eyeY + 3, palette.outline, 1, 1);
     if (hamster.action === 'EATING' && Math.floor(now / 130) % 2 === 0) {
-      // Munching open mouth!
       px(ctx, faceCenterX, eyeY + 4, '#EA7C8C', 1, 1);
     }
   }
 
-  // Tiny front paws (短小爪子)
+  // Front paws
   const pawY = Math.round(drawY - ry * 0.62 * scaleY);
-  if (hamster.action === 'EATING') {
-    // Holding a golden sunflower seed up to mouth!
+  if (hamster.action === 'GROOMING') {
+    // Classic hamster face-wash! Both front paws raised to cheeks, rubbing up & down rapidly
+    const rub = Math.floor(now / 100) % 2;
+    const cheekY = eyeY + 1 + rub;
+    px(ctx, faceCenterX - eyeSpread - 1, cheekY, palette.earInner, 2, 2);
+    px(ctx, faceCenterX + eyeSpread, cheekY + (1 - rub), palette.earInner, 2, 2);
+  } else if (hamster.action === 'EATING') {
     px(ctx, faceCenterX - 2, pawY - 1, palette.earInner, 2, 2);
     px(ctx, faceCenterX + 1, pawY - 1, palette.earInner, 2, 2);
     px(ctx, faceCenterX, pawY - 2, '#6A5240', 2, 2);
     px(ctx, faceCenterX, pawY - 1, '#F3D89A', 1, 1);
   } else if (hamster.action === 'DRINKING') {
-    // Reaching paws toward bottle spout
     px(ctx, faceCenterX - 2, pawY - 2, palette.earInner, 2, 2);
     px(ctx, faceCenterX + 1, pawY - 2, palette.earInner, 2, 2);
   } else {
-    // Resting tiny paws tucked on white belly
     const pawSpread = Math.max(2, Math.round(2.5 + fat * 1.4));
     px(ctx, faceCenterX - pawSpread, pawY, palette.earInner, 2, 2);
     px(ctx, faceCenterX + pawSpread - 1, pawY, palette.earInner, 2, 2);
   }
 
-  // Tiny hind feet at bottom (alternating when walking or running on wheel)
-  const footSpread = Math.max(3, Math.round((rx * 0.45) * scaleX));
-  const stepOffset =
-    hamster.action === 'WALKING' || hamster.action === 'WHEEL'
-      ? Math.round(Math.sin(hamster.walkFrame) * 1.5)
-      : 0;
-  px(ctx, sx - footSpread - 1, drawY - 1 + stepOffset, palette.earInner, 3, 2);
-  px(ctx, sx + footSpread - 1, drawY - 1 - stepOffset, palette.earInner, 3, 2);
+  // Hind feet
+  if (hamster.action !== 'SAND_BATHING') {
+    const footSpread = Math.max(3, Math.round((rx * 0.45) * scaleX));
+    const stepOffset =
+      hamster.action === 'WALKING' || hamster.action === 'WHEEL'
+        ? Math.round(Math.sin(hamster.walkFrame) * 1.5)
+        : 0;
+    px(ctx, sx - footSpread - 1, drawY - 1 + stepOffset, palette.earInner, 3, 2);
+    px(ctx, sx + footSpread - 1, drawY - 1 - stepOffset, palette.earInner, 3, 2);
+  }
 
-  // Healthy Happy State: Twinkling coat sheen sparkles (亮晶晶光泽)!
-  if (isHappy) {
+  // Happy coat sheen sparkles
+  if (isHappy && hamster.action !== 'NAPPING') {
     const twinkle1 = Math.floor(now / 320) % 4;
     if (twinkle1 === 0 || twinkle1 === 1) {
       const sp1 = { x: sx - Math.round(rx * 0.55), y: headTopY + 3 };
@@ -1061,7 +1416,6 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
   const p = isoToScreen(item.u, item.v, item.z + progress * 18);
 
   if (item.kind === 'HEART') {
-    // 5x5 cute pixel heart
     const x = p.x - 2;
     const y = p.y - 2;
     px(ctx, x, y, '#FF6B8B', 2, 1);
@@ -1073,7 +1427,6 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
   }
 
   if (item.kind === 'FLOWER') {
-    // 5x5 cute pixel blossom
     const x = p.x;
     const y = p.y;
     px(ctx, x - 1, y - 2, '#FF9EBB', 2, 1);
@@ -1084,8 +1437,33 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
     return;
   }
 
+  if (item.kind === 'NOTE') {
+    // 5x6 cute pixel musical note ♪
+    const x = p.x;
+    const y = p.y;
+    px(ctx, x + 1, y - 4, item.color, 1, 5);
+    px(ctx, x + 2, y - 4, item.color, 2, 1);
+    px(ctx, x - 1, y, item.color, 3, 2);
+    return;
+  }
+
+  if (item.kind === 'ZZZ') {
+    ctx.font = 'bold 7px "DotGothic16", monospace';
+    ctx.fillStyle = '#5D4866';
+    ctx.fillText(item.text || 'Z', p.x + 1, p.y + 1);
+    ctx.fillStyle = '#FFF7DB';
+    ctx.fillText(item.text || 'Z', p.x, p.y);
+    return;
+  }
+
+  if (item.kind === 'SAND') {
+    px(ctx, p.x - 2, p.y, '#FFF8E4', 2, 1);
+    px(ctx, p.x + 2, p.y - 1, '#BCE6FA', 1, 1);
+    px(ctx, p.x, p.y - 3, '#FFF8E4', 1, 1);
+    return;
+  }
+
   if (item.kind === 'COIN') {
-    // Pixel coin + label
     px(ctx, p.x - 8, p.y - 4, '#8B5E1A', 5, 6);
     px(ctx, p.x - 7, p.y - 3, '#FFD447', 3, 4);
     ctx.font = 'bold 7px "DotGothic16", monospace';
@@ -1096,7 +1474,6 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
     return;
   }
 
-  // Pixel text feedback
   ctx.font = 'bold 7px "DotGothic16", sans-serif';
   ctx.fillStyle = '#5A371C';
   ctx.fillText(item.text, p.x - 8, p.y + 1);
@@ -1107,7 +1484,9 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
 export function getHamsterScreenBounds(state: RenderContextState): ScreenBounds {
   const pos =
     state.hamster.action === 'WHEEL'
-      ? isoToScreen(2.1, 2.2, 4)
+      ? isoToScreen(2.1, 2.0, 4)
+      : state.hamster.action === 'SAND_BATHING'
+      ? isoToScreen(7.6, 2.3, 2)
       : isoToScreen(state.hamster.u, state.hamster.v, 0);
   const { rx, ry, mochiSpread } = getHamsterDimensions(state.weight);
   const halfW = Math.ceil(rx + mochiSpread + 6);
@@ -1131,26 +1510,65 @@ export function renderMansionScene(
 
   const isDirtyAlert = state.cleanliness <= 40;
   const hamsterInWheel = state.hamster.action === 'WHEEL';
+  const hamsterInSand = state.hamster.action === 'SAND_BATHING';
+  const placed = state.equipped.placedToys;
 
-  // Depth-sort floor entities by (u + v)
   type Drawable = { depth: number; draw: () => void };
   const drawables: Drawable[] = [];
 
+  // 1. Exercise Wheel (always present, upgraded to Rainbow if RAINBOW_WHEEL is placed)
   drawables.push({
-    depth: 2.1 + 2.2,
+    depth: 2.1 + 2.0,
     draw: () => drawWheelWithOptionalHamster(ctx, state, hamsterInWheel),
   });
 
-  drawables.push({
-    depth: 1.9 + 7.3,
-    draw: () => drawFloorToy(ctx, state.equipped),
-  });
+  // 2. Wood House (if placed)
+  if (placed.includes('WOOD_HOUSE')) {
+    drawables.push({
+      depth: 1.8 + 7.6,
+      draw: () => drawWoodHouse(ctx),
+    });
+  }
 
+  // 3. Blue Ceramic Sand Bath (if placed)
+  if (placed.includes('SAND_BATH')) {
+    drawables.push({
+      depth: 7.6 + 2.3,
+      draw: () => drawSandBathWithOptionalHamster(ctx, state, hamsterInSand),
+    });
+  }
+
+  // 4. Mini Wooden Seesaw (if placed)
+  if (placed.includes('SEESAW')) {
+    drawables.push({
+      depth: 5.3 + 4.6,
+      draw: () => drawSeesaw(ctx, state.now),
+    });
+  }
+
+  // 5. Arched Wood Bridge (if placed)
+  if (placed.includes('WOOD_BRIDGE')) {
+    drawables.push({
+      depth: 3.6 + 5.6,
+      draw: () => drawWoodBridge(ctx),
+    });
+  }
+
+  // 6. Mini Table Succulent Pot (if placed)
+  if (placed.includes('SUCCULENT_POT')) {
+    drawables.push({
+      depth: 4.7 + 8.6,
+      draw: () => drawSucculentPot(ctx),
+    });
+  }
+
+  // 7. Ceramic Food Bowl (always present)
   drawables.push({
-    depth: 7.4 + 6.8,
+    depth: 7.6 + 6.9,
     draw: () => drawFoodBowl(ctx),
   });
 
+  // 8. Litter items
   for (const item of state.litter) {
     drawables.push({
       depth: item.u + item.v,
@@ -1165,14 +1583,14 @@ export function renderMansionScene(
     });
   }
 
-  if (!hamsterInWheel) {
+  // 9. Hamster (unless rendered inside wheel or inside sand bath)
+  if (!hamsterInWheel && !hamsterInSand) {
     drawables.push({
       depth: state.hamster.u + state.hamster.v,
       draw: () => {
         const p = isoToScreen(state.hamster.u, state.hamster.v, 0);
         drawPixelHamsterAtScreen(ctx, p.x, p.y, state, false);
         if (state.hoveredHamster) {
-          // Subtle warm pixel cursor brackets around hamster on hover
           const b = getHamsterScreenBounds(state);
           px(ctx, b.x, b.y, '#FFF7D6', 3, 1);
           px(ctx, b.x, b.y, '#FFF7D6', 1, 3);
@@ -1188,15 +1606,11 @@ export function renderMansionScene(
     d.draw();
   }
 
-  // Render floating hearts, flowers, coins & feedback text on top
   for (const fb of state.feedbacks) {
     drawFloatingFeedback(ctx, fb, state.now);
   }
 }
 
-/**
- * Draw a standalone crisp pixel hamster preview for the Adoption Modal breed selector cards.
- */
 export function renderHamsterPortrait(
   ctx: CanvasRenderingContext2D,
   breed: HamsterBreedId,
@@ -1214,8 +1628,9 @@ export function renderHamsterPortrait(
     cleanliness: 100,
     equipped: {
       wallpaper: 'WARM_APRICOT',
+      bedding: 'OAT_SHAVINGS',
       bottle: 'CLASSIC_CLEAR',
-      toy: 'WOOD_HOUSE',
+      placedToys: ['WOOD_HOUSE'],
     },
     litter: [],
     hamster: {
@@ -1231,7 +1646,9 @@ export function renderHamsterPortrait(
       squashVel: 0,
       wheelAngle: 0,
       lastHappyParticleAt: 0,
+      lastRoutineParticleAt: 0,
       nextIdleDecisionAt: 0,
+      nextRoutineAt: now + 10000,
       blinkUntil: 0,
       nextBlinkAt: now + 3000,
     },

@@ -4,9 +4,31 @@ export type HamsterBreedId =
   | 'SILVER_FOX'
   | 'GRAY_STRIPE';
 
-export type WallpaperId = 'WARM_APRICOT' | 'SAKURA_PINK';
-export type BottleId = 'CLASSIC_CLEAR' | 'CARROT';
-export type FloorToyId = 'WOOD_HOUSE' | 'RAINBOW_WHEEL';
+export type WallpaperId =
+  | 'WARM_APRICOT'
+  | 'SAKURA_PINK'
+  | 'MINT_FOREST'
+  | 'STARRY_NIGHT';
+
+export type BeddingId =
+  | 'OAT_SHAVINGS'
+  | 'MARSHMALLOW_PINK'
+  | 'MEADOW_GRASS'
+  | 'PICNIC_BLANKET';
+
+export type BottleId =
+  | 'CLASSIC_CLEAR'
+  | 'CARROT'
+  | 'STRAWBERRY'
+  | 'HONEY_BEAR';
+
+export type FloorToyId =
+  | 'WOOD_HOUSE'
+  | 'RAINBOW_WHEEL'
+  | 'SAND_BATH'
+  | 'SEESAW'
+  | 'WOOD_BRIDGE'
+  | 'SUCCULENT_POT';
 
 export type HamsterAction =
   | 'IDLE'
@@ -14,7 +36,12 @@ export type HamsterAction =
   | 'EATING'
   | 'DRINKING'
   | 'WHEEL'
-  | 'PETTED';
+  | 'PETTED'
+  | 'GROOMING'
+  | 'SNIFFING'
+  | 'NAPPING'
+  | 'WINDOW_GAZING'
+  | 'SAND_BATHING';
 
 export interface BreedPalette {
   id: HamsterBreedId;
@@ -112,10 +139,10 @@ export const BREED_LIST: BreedPalette[] = [
   BREED_PALETTES.GRAY_STRIPE,
 ];
 
-export type ShopCategory = 'wallpaper' | 'bottle' | 'toy';
+export type ShopCategory = 'wallpaper' | 'bedding' | 'bottle' | 'toy';
 
 export interface ShopItem {
-  id: WallpaperId | BottleId | FloorToyId;
+  id: WallpaperId | BeddingId | BottleId | FloorToyId;
   category: ShopCategory;
   name: string;
   description: string;
@@ -124,53 +151,156 @@ export interface ShopItem {
 }
 
 export const SHOP_ITEMS: ShopItem[] = [
+  // 1. 墙面与风景 (4款)
   {
     id: 'WARM_APRICOT',
     category: 'wallpaper',
-    name: '暖阳杏色壁纸',
-    description: '温柔治愈的奶油杏色调墙面与蜂蜜原木踢脚线',
+    name: '暖阳杏色',
+    description: '温柔治愈的奶油杏色墙面，窗外是暖阳微风小花园',
     price: 0,
-    previewColors: ['#FCE8CC', '#F2CFA0', '#9D6838'],
+    previewColors: ['#FCE8CC', '#F2CFA0', '#FFE894', '#9D6838'],
   },
   {
     id: 'SAKURA_PINK',
     category: 'wallpaper',
-    name: '樱花粉壁纸',
-    description: '甜美柔和的樱花淡粉墙面，点缀飘落花瓣纹样',
+    name: '樱花粉墙',
+    description: '甜美柔和的樱花淡粉墙面，点缀飘落粉樱花瓣与春景',
     price: 40,
-    previewColors: ['#FCDCE5', '#F3B8C8', '#A56A7A'],
+    previewColors: ['#FCDCE5', '#F3B8C8', '#FF9EB8', '#A56A7A'],
   },
+  {
+    id: 'MINT_FOREST',
+    category: 'wallpaper',
+    name: '薄荷森林窗',
+    description: '清新治愈的薄荷奶绿墙面，窗外是层叠森系松林绿意',
+    price: 65,
+    previewColors: ['#D5EFE0', '#AEDAC2', '#64A667', '#5E8A6E'],
+  },
+  {
+    id: 'STARRY_NIGHT',
+    category: 'wallpaper',
+    name: '星空串灯夜景',
+    description: '浪漫静谧的星夜墙面，墙上挂满发光闪烁的暖色小彩灯',
+    price: 95,
+    previewColors: ['#44446B', '#5A588A', '#FFE478', '#FF9CB8'],
+  },
+
+  // 2. 地板与垫料 (4款)
+  {
+    id: 'OAT_SHAVINGS',
+    category: 'bedding',
+    name: '燕麦木屑',
+    description: '蓬松透气的天然浅米色燕麦木屑软垫料（默认）',
+    price: 0,
+    previewColors: ['#F3E6CE', '#E4D0AE', '#D9C098', '#FAF2E3'],
+  },
+  {
+    id: 'MARSHMALLOW_PINK',
+    category: 'bedding',
+    name: '棉花糖粉纸棉',
+    description: '软绵绵的草莓棉花糖粉白双色纸棉，踩上去像云朵',
+    price: 45,
+    previewColors: ['#FCE4EC', '#F6C6D6', '#FFF8FA', '#EBAEC2'],
+  },
+  {
+    id: 'MEADOW_GRASS',
+    category: 'bedding',
+    name: '田园绿草坪',
+    description: '生机勃勃的生态绿草坪垫料，点缀零星小白花与小雏菊',
+    price: 70,
+    previewColors: ['#BFE088', '#A3CA66', '#FFF8D6', '#83AD4B'],
+  },
+  {
+    id: 'PICNIC_BLANKET',
+    category: 'bedding',
+    name: '格子野餐小毯',
+    description: '铺在木屑上的暖杏红白格子野餐小毯，田园野餐氛围拉满',
+    price: 85,
+    previewColors: ['#F08F78', '#FFF3DF', '#E5B285', '#F3E6CE'],
+  },
+
+  // 3. 水壶款式 (4款)
   {
     id: 'CLASSIC_CLEAR',
     category: 'bottle',
-    name: '透明经典水壶',
+    name: '经典透明',
     description: '清澈透亮的经典滚珠玻璃水壶，饮水一目了然',
     price: 0,
-    previewColors: ['#DDF2FC', '#95D5F2', '#B7BFC7'],
+    previewColors: ['#DDF2FC', '#95D5F2', '#B7BFC7', '#7A8996'],
   },
   {
     id: 'CARROT',
     category: 'bottle',
-    name: '胡萝卜水壶',
+    name: '胡萝卜',
     description: '元气满满的像素胡萝卜造型水壶，绿叶瓶盖超可爱',
     price: 55,
-    previewColors: ['#F58634', '#D9651E', '#67B85B'],
+    previewColors: ['#F58634', '#FFA95E', '#67B85B', '#D9651E'],
   },
+  {
+    id: 'STRAWBERRY',
+    category: 'bottle',
+    name: '红草莓',
+    description: '酸甜多汁的红彤彤像素大草莓水壶，点缀小黄籽与绿蒂',
+    price: 70,
+    previewColors: ['#EB5B6B', '#FF8E9A', '#FFE384', '#65B559'],
+  },
+  {
+    id: 'HONEY_BEAR',
+    category: 'bottle',
+    name: '蜂蜜小熊奶瓶',
+    description: '呆萌小熊耳朵造型的琥珀蜂蜜奶瓶，透着暖金蜂蜜光泽',
+    price: 90,
+    previewColors: ['#F0B24D', '#FFD882', '#C27A2C', '#FFF5D9'],
+  },
+
+  // 4. 地板玩具与摆件 (6款，买完后可同时摆在房间不同角落！)
   {
     id: 'WOOD_HOUSE',
     category: 'toy',
     name: '原木小窝',
-    description: '天然蜂蜜原木生态小屋，搭配经典原木跑轮',
+    description: '天然蜂蜜原木生态小屋，鼠鼠闲着时会趴在窝门口打盹',
     price: 0,
-    previewColors: ['#C98C52', '#9C6330', '#EEDBBE'],
+    previewColors: ['#C98C52', '#9C6330', '#77BD5E', '#EEDBBE'],
   },
   {
     id: 'RAINBOW_WHEEL',
     category: 'toy',
     name: '彩虹跑轮',
-    description: '将跑轮升级为梦幻七彩马卡龙跑轮，并增添彩虹拱桥玩具',
+    description: '将跑轮升级为梦幻七彩马卡龙跑轮，闪亮又吸睛',
     price: 80,
     previewColors: ['#F58A8A', '#F7CE68', '#83D4A2', '#89BCEE'],
+  },
+  {
+    id: 'SAND_BATH',
+    category: 'toy',
+    name: '蓝色陶瓷浴沙盆',
+    description: '鼠鼠最爱的细腻浴沙池，它会自己跑进去扭扭打滚洗澡！',
+    price: 65,
+    previewColors: ['#7DC5E8', '#529EC7', '#FFF5E0', '#A8E0FA'],
+  },
+  {
+    id: 'SEESAW',
+    category: 'toy',
+    name: '迷你实木跷跷板',
+    description: '摆在场地中央的趣味蜂蜜木跷跷板，豪宅游乐感满分',
+    price: 75,
+    previewColors: ['#D49558', '#A86E37', '#F2C58A', '#734722'],
+  },
+  {
+    id: 'WOOD_BRIDGE',
+    category: 'toy',
+    name: '拱形独木桥',
+    description: '天然原木条拼接的迷你小拱桥，跨在阳光软垫上超精致',
+    price: 70,
+    previewColors: ['#B87C44', '#8F5829', '#DEB07A', '#6A4121'],
+  },
+  {
+    id: 'SUCCULENT_POT',
+    category: 'toy',
+    name: '桌面小多肉盆栽',
+    description: '迷你原木小方桌搭配肥嘟嘟像素多肉植物，增添自然生机',
+    price: 60,
+    previewColors: ['#7BC46E', '#F094A8', '#D97B4C', '#BA7E48'],
   },
 ];
 
@@ -183,8 +313,9 @@ export interface LitterItem {
 
 export interface EquippedDecor {
   wallpaper: WallpaperId;
+  bedding: BeddingId;
   bottle: BottleId;
-  toy: FloorToyId;
+  placedToys: FloorToyId[];
 }
 
 export interface HamsterSaveState {
@@ -198,6 +329,7 @@ export interface HamsterSaveState {
   coins: number;
   litter: LitterItem[];
   ownedWallpapers: WallpaperId[];
+  ownedBeddings: BeddingId[];
   ownedBottles: BottleId[];
   ownedToys: FloorToyId[];
   equipped: EquippedDecor;
@@ -211,7 +343,7 @@ export interface FloatingFeedback {
   v: number;
   z: number;
   createdAt: number;
-  kind: 'TEXT' | 'HEART' | 'FLOWER' | 'COIN' | 'SWEAT';
+  kind: 'TEXT' | 'HEART' | 'FLOWER' | 'COIN' | 'NOTE' | 'ZZZ' | 'SAND';
 }
 
 export const INITIAL_GAME_STATE: HamsterSaveState = {
@@ -225,12 +357,14 @@ export const INITIAL_GAME_STATE: HamsterSaveState = {
   coins: 0,
   litter: [],
   ownedWallpapers: ['WARM_APRICOT'],
+  ownedBeddings: ['OAT_SHAVINGS'],
   ownedBottles: ['CLASSIC_CLEAR'],
   ownedToys: ['WOOD_HOUSE'],
   equipped: {
     wallpaper: 'WARM_APRICOT',
+    bedding: 'OAT_SHAVINGS',
     bottle: 'CLASSIC_CLEAR',
-    toy: 'WOOD_HOUSE',
+    placedToys: ['WOOD_HOUSE'],
   },
 };
 
