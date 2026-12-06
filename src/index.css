@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-oatmeal: #f4ead8;
+    --bg-cream: #ecd1ae;
+    --wood-border: #6d4e3b;
+    --ink-brown: #4d3322;
+    --ink-muted: #7c5c46;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-oatmeal);
+    color: var(--ink-brown);
+    font-family: "DotGothic16", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    user-select: none;
+  }
+}
+
+.font-pixel-display {
+  font-family: "DotGothic16", "ZCOOL KuaiLe", "Noto Sans SC", sans-serif;
+}
+
+.pixelated-canvas {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/*
+ * Sprout-Lands inspired 9-slice Pixel Biscuit Borders
+ * Crisp stepped chamfer corners (16x16 viewBox, slice 5, zero anti-aliasing)
+ */
+
+/* Cream Apricot Wood Biscuit Panel */
+.pixel-biscuit-panel {
+  border-style: solid;
+  border-width: 15px;
+  border-color: transparent;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h12v1h1v1h1v11h-1v2h-1v1H2v-1H1v-2H0V2h1V1h1z' fill='%236d4e3b'/%3E%3Cpath d='M2 1h12v1h1v10h-1v1H2v-1H1V2h1z' fill='%23ecd1ae'/%3E%3Cpath d='M2 1h12v1H2zM1 2h1v10H1z' fill='%23f8e7ce'/%3E%3Cpath d='M2 12h12v1H2zM14 2h1v10h-1z' fill='%23d4ad80'/%3E%3Cpath d='M2 13h12v2H2z' fill='%23b98b5c'/%3E%3C/svg%3E");
+  border-image-slice: 5 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+}
+
+/* Recessed Biscuit Card / Slot */
+.pixel-biscuit-inset {
+  border-style: solid;
+  border-width: 10px;
+  border-color: transparent;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h12v1h1v1h1v12h-1v1h-1v1H2v-1H1v-1H0V2h1V1h1z' fill='%23785641'/%3E%3Cpath d='M2 1h12v1h1v12h-1v1H2v-1H1V2h1z' fill='%23dfc099'/%3E%3Cpath d='M2 1h12v1H2zM1 2h1v12H1z' fill='%23c59b6d'/%3E%3Cpath d='M2 14h12v1H2zM14 2h1v12h-1z' fill='%23f4dec0'/%3E%3C/svg%3E");
+  border-image-slice: 5 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+}
+
+/* Interactive Pixel Biscuit Button - Default Cream Apricot */
+.pixel-biscuit-btn {
+  border-style: solid;
+  border-width: 10px;
+  border-color: transparent;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h12v1h1v1h1v11h-1v2h-1v1H2v-1H1v-2H0V2h1V1h1z' fill='%236d4e3b'/%3E%3Cpath d='M2 1h12v1h1v9h-1v1H2v-1H1V2h1z' fill='%23ecd1ae'/%3E%3Cpath d='M2 1h12v1H2zM1 2h1v9H1z' fill='%23faebd4'/%3E%3Cpath d='M2 11h12v1H2zM14 2h1v9h-1z' fill='%23d4ad80'/%3E%3Cpath d='M2 12h12v3H2zM1 12h1v1H1zM14 12h1v1h-1z' fill='%23b7895a'/%3E%3C/svg%3E");
+  border-image-slice: 5 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  color: #4d3322;
+  transition: transform 60ms steps(2);
+}
+
+.pixel-biscuit-btn:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.pixel-biscuit-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 2h12v1h1v1h1v10h-1v1h-1v1H2v-1H1v-1H0V4h1V3h1z' fill='%236d4e3b'/%3E%3Cpath d='M2 3h12v1h1v10h-1v1H2v-1H1V4h1z' fill='%23d7b387'/%3E%3Cpath d='M2 3h12v1H2zM1 4h1v10H1z' fill='%23b5895b'/%3E%3Cpath d='M2 14h12v1H2z' fill='%23ecd1ae'/%3E%3C/svg%3E");
+}
+
+/* Interactive Pixel Biscuit Button - Avocado Green (牛油果绿) */
+.pixel-biscuit-btn-green {
+  border-style: solid;
+  border-width: 10px;
+  border-color: transparent;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h12v1h1v1h1v11h-1v2h-1v1H2v-1H1v-2H0V2h1V1h1z' fill='%23564331'/%3E%3Cpath d='M2 1h12v1h1v9h-1v1H2v-1H1V2h1z' fill='%23a6c85c'/%3E%3Cpath d='M2 1h12v1H2zM1 2h1v9H1z' fill='%23cbe688'/%3E%3Cpath d='M2 11h12v1H2zM14 2h1v9h-1z' fill='%2388aa42'/%3E%3Cpath d='M2 12h12v3H2zM1 12h1v1H1zM14 12h1v1h-1z' fill='%236e8d31'/%3E%3C/svg%3E");
+  border-image-slice: 5 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  color: #354716;
+  transition: transform 60ms steps(2);
+}
+
+.pixel-biscuit-btn-green:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.pixel-biscuit-btn-green:active:not(:disabled) {
+  transform: translateY(3px);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 2h12v1h1v1h1v10h-1v1h-1v1H2v-1H1v-1H0V4h1V3h1z' fill='%23564331'/%3E%3Cpath d='M2 3h12v1h1v10h-1v1H2v-1H1V4h1z' fill='%2391b44a'/%3E%3Cpath d='M2 3h12v1H2zM1 4h1v10H1z' fill='%23729332'/%3E%3Cpath d='M2 14h12v1H2z' fill='%23b5d66d'/%3E%3C/svg%3E");
+}
+
+/* Interactive Pixel Biscuit Button - Warm Brown (暖棕色) */
+.pixel-biscuit-btn-brown {
+  border-style: solid;
+  border-width: 10px;
+  border-color: transparent;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h12v1h1v1h1v11h-1v2h-1v1H2v-1H1v-2H0V2h1V1h1z' fill='%23563a26'/%3E%3Cpath d='M2 1h12v1h1v9h-1v1H2v-1H1V2h1z' fill='%23c4976b'/%3E%3Cpath d='M2 1h12v1H2zM1 2h1v9H1z' fill='%23dfb68c'/%3E%3Cpath d='M2 11h12v1H2zM14 2h1v9h-1z' fill='%23a6794f'/%3E%3Cpath d='M2 12h12v3H2zM1 12h1v1H1zM14 12h1v1h-1z' fill='%23895f39'/%3E%3C/svg%3E");
+  border-image-slice: 5 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  color: #3f2412;
+  transition: transform 60ms steps(2);
+}
+
+.pixel-biscuit-btn-brown:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.pixel-biscuit-btn-brown:active:not(:disabled) {
+  transform: translateY(3px);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 2h12v1h1v1h1v10h-1v1h-1v1H2v-1H1v-1H0V4h1V3h1z' fill='%23563a26'/%3E%3Cpath d='M2 3h12v1h1v10h-1v1H2v-1H1V4h1z' fill='%23af8257'/%3E%3Cpath d='M2 3h12v1H2zM1 4h1v10H1z' fill='%238c613b'/%3E%3Cpath d='M2 14h12v1H2z' fill='%23cfa57a'/%3E%3C/svg%3E");
+}
+
+.pixel-biscuit-btn:disabled,
+.pixel-biscuit-btn-green:disabled,
+.pixel-biscuit-btn-brown:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Static avocado green badge (装扮中) */
+.pixel-biscuit-tag-green {
+  border-style: solid;
+  border-width: 8px;
+  border-color: transparent;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h12v1h1v1h1v12h-1v1h-1v1H2v-1H1v-1H0V2h1V1h1z' fill='%23564331'/%3E%3Cpath d='M2 1h12v1h1v12h-1v1H2v-1H1V2h1z' fill='%23a6c85c'/%3E%3Cpath d='M2 1h12v1H2zM1 2h1v12H1z' fill='%23cbe688'/%3E%3Cpath d='M2 14h12v1H2zM14 2h1v12h-1z' fill='%2388aa42'/%3E%3C/svg%3E");
+  border-image-slice: 5 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  color: #2f4012;
+}

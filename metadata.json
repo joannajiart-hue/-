@@ -1,0 +1,6 @@
+{
+  "name": "仓鼠豪宅养成模拟器",
+  "description": "温暖治愈的2.5D复古像素风仓鼠生态豪宅养成模拟游戏",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
