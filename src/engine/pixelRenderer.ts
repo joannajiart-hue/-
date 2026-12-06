@@ -1115,12 +1115,12 @@ function drawWheelWithOptionalHamster(
     drawPixelLine(ctx, cx, cy, ex, ey, isRainbow ? '#E8CBB1' : '#D5A776');
   }
 
+  px(ctx, cx - 2, cy - 2, '#6A4121', 4, 4);
+  px(ctx, cx - 1, cy - 1, isRainbow ? '#FFE066' : '#E3B079', 2, 2);
+
   if (hamsterInside) {
     drawPixelHamsterAtScreen(ctx, cx, cy + 12, state, true);
   }
-
-  px(ctx, cx - 2, cy - 2, '#6A4121', 4, 4);
-  px(ctx, cx - 1, cy - 1, isRainbow ? '#FFE066' : '#E3B079', 2, 2);
 }
 
 function drawLitter(
