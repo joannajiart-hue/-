@@ -142,6 +142,33 @@ class PixelAudioEngine {
     this.playTone(420, 0.09, 'triangle', 0.08, 0, 1080);
     this.playTone(880, 0.08, 'sine', 0.06, 0.08, 1240);
   }
+
+  public playWheelTapBoost(taps: number) {
+    const clamped = Math.min(taps, 55);
+    const baseFreq = 410 + clamped * 13;
+    this.playTone(baseFreq, 0.045, 'triangle', 0.06, 0, baseFreq * 1.28);
+    if (taps >= 30) {
+      this.playTone(baseFreq * 1.45, 0.035, 'sine', 0.035, 0.015, baseFreq * 1.8);
+    }
+  }
+
+  public playWheelTierFanfare(tier: 1 | 2 | 3 | 4) {
+    if (tier === 4) {
+      this.playTone(587.33, 0.09, 'triangle', 0.08, 0);
+      this.playTone(783.99, 0.09, 'triangle', 0.08, 0.07);
+      this.playTone(987.77, 0.09, 'triangle', 0.08, 0.14);
+      this.playTone(1174.66, 0.12, 'triangle', 0.09, 0.21);
+      this.playTone(1567.98, 0.26, 'sine', 0.09, 0.3);
+      return;
+    }
+    if (tier === 3) {
+      this.playTone(523.25, 0.09, 'triangle', 0.08, 0);
+      this.playTone(659.25, 0.09, 'triangle', 0.08, 0.08);
+      this.playTone(987.77, 0.18, 'triangle', 0.09, 0.16);
+      return;
+    }
+    this.playWheelFinish();
+  }
 }
 
 export const soundEngine = new PixelAudioEngine();

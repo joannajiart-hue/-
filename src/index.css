@@ -142,3 +142,46 @@
   image-rendering: pixelated;
   color: #2f4012;
 }
+
+/* Interactive Pixel Biscuit Button - Golden Amber (TAP 加油大按钮) */
+.pixel-biscuit-btn-gold {
+  border-style: solid;
+  border-width: 10px;
+  border-color: transparent;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h12v1h1v1h1v11h-1v2h-1v1H2v-1H1v-2H0V2h1V1h1z' fill='%2363391a'/%3E%3Cpath d='M2 1h12v1h1v9h-1v1H2v-1H1V2h1z' fill='%23f4b43f'/%3E%3Cpath d='M2 1h12v1H2zM1 2h1v9H1z' fill='%23ffe38a'/%3E%3Cpath d='M2 11h12v1H2zM14 2h1v9h-1z' fill='%23d88e25'/%3E%3Cpath d='M2 12h12v3H2zM1 12h1v1H1zM14 12h1v1h-1z' fill='%23b56f18'/%3E%3C/svg%3E");
+  border-image-slice: 5 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  color: #4b280d;
+  transition: transform 50ms steps(2);
+}
+
+.pixel-biscuit-btn-gold:active:not(:disabled),
+.pixel-biscuit-btn-gold.is-tapped {
+  transform: translateY(3px);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 2h12v1h1v1h1v10h-1v1h-1v1H2v-1H1v-1H0V4h1V3h1z' fill='%2363391a'/%3E%3Cpath d='M2 3h12v1h1v10h-1v1H2v-1H1V4h1z' fill='%23e19c2b'/%3E%3Cpath d='M2 3h12v1H2zM1 4h1v10H1z' fill='%23c17c1b'/%3E%3Cpath d='M2 14h12v1H2z' fill='%23ffd875'/%3E%3C/svg%3E");
+}
+
+@keyframes status-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-16px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+}
+
+.animate-status-float {
+  animation: status-float-up 1.7s steps(12) forwards;
+}
+

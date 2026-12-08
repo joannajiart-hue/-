@@ -407,7 +407,89 @@ export interface FloatingFeedback {
     | 'NOTE'
     | 'ZZZ'
     | 'SAND'
-    | 'EXCLAMATION';
+    | 'EXCLAMATION'
+    | 'SWEAT'
+    | 'SPARK'
+    | 'RAINBOW_STAR';
+}
+
+export interface WheelRushTierResult {
+  tier: 1 | 2 | 3 | 4;
+  taps: number;
+  cps: number;
+  badgeLabel: string;
+  title: string;
+  comment: string;
+  coinsGain: number;
+  hungerDelta: number;
+  thirstDelta: number;
+  rainbowStars: boolean;
+  diaryText: string | null;
+}
+
+export const LIGHTSPEED_DIARY_TEXT =
+  '今天和主人一起突破了光速！我感觉自己快要起飞啦！🚀';
+
+export function evaluateWheelRushResult(taps: number): WheelRushTierResult {
+  const cps = Number((taps / 5).toFixed(1));
+  if (taps >= 45) {
+    return {
+      tier: 4,
+      taps,
+      cps,
+      badgeLabel: '神仙双人手速',
+      title: '🔥「超光速火花糯米糍」🔥',
+      comment: '“神仙手速！！跑轮擦出了宇宙火花！今天谁也追不上本鼠！”',
+      coinsGain: 100,
+      hungerDelta: 0,
+      thirstDelta: 0,
+      rainbowStars: true,
+      diaryText: LIGHTSPEED_DIARY_TEXT,
+    };
+  }
+  if (taps >= 30) {
+    return {
+      tier: 3,
+      taps,
+      cps,
+      badgeLabel: '极速爆发',
+      title: '⚡「极速旋风小飞鼠」',
+      comment: '“跑出残影！跑轮都要被你俩点起飞啦！”',
+      coinsGain: 50,
+      hungerDelta: -8,
+      thirstDelta: -10,
+      rainbowStars: false,
+      diaryText: null,
+    };
+  }
+  if (taps >= 15) {
+    return {
+      tier: 2,
+      taps,
+      cps,
+      badgeLabel: '标准达标',
+      title: '💨「活力运动健将」',
+      comment: '“有模有样！小短腿倒腾得挺快，肚皮都跑热啦！”',
+      coinsGain: 25,
+      hungerDelta: -6,
+      thirstDelta: -8,
+      rainbowStars: false,
+      diaryText: null,
+    };
+  }
+  return {
+    tier: 1,
+    taps,
+    cps,
+    badgeLabel: '散步摸鱼',
+    title: '🐾「慢吞吞散步鼠」',
+    comment: '“鼠鼠表示：今天天气真好，主要是出来看风景哒~”',
+    coinsGain: 10,
+    hungerDelta: -4,
+    thirstDelta: -5,
+    rainbowStars: false,
+    diaryText: null,
+  };
 }
 
 export const INITIAL_GAME_STATE: HamsterSaveState = {

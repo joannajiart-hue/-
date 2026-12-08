@@ -14,6 +14,10 @@ import {
 } from './components/PixelIcons';
 import { ShopModal } from './components/ShopModal';
 import {
+  WheelCountdownOverlay,
+  WheelResultModal,
+} from './components/WheelMiniGameOverlay';
+import {
   CANVAS_H,
   CANVAS_W,
   getHamsterScreenBounds,
@@ -29,6 +33,7 @@ import {
   DIARY_COPY_POOL,
   DiaryEntry,
   DiaryEventType,
+  evaluateWheelRushResult,
   FloatingFeedback,
   FloorToyId,
   HamsterAction,
@@ -46,6 +51,7 @@ import {
   WEIGHT_DIARY_COPY,
   WEIGHT_MILESTONES,
   WHEEL_DURATION_MS,
+  WheelRushTierResult,
 } from './types/game';
 import { soundEngine } from './utils/sound';
 import { clamp, loadGameState, saveGameState } from './utils/storage';
@@ -245,6 +251,16 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [cursorMode, setCursorMode] = useState<'default' | 'pointer'>('default');
   const [isWheelRunning, setIsWheelRunning] = useState<boolean>(false);
+  const [wheelPhase, setWheelPhase] = useState<'IDLE' | 'RUNNING' | 'RESULT'>('IDLE');
+  const [wheelTapCount, setWheelTapCount] = useState<number>(0);
+  const [wheelRemainingMs, setWheelRemainingMs] = useState<number>(WHEEL_DURATION_MS);
+  const [wheelResult, setWheelResult] = useState<WheelRushTierResult | null>(null);
+  const [statusFloatDeltas, setStatusFloatDeltas] = useState<{
+    id: string;
+    coinsText?: string;
+    hungerText?: string;
+    thirstText?: string;
+  } | null>(null);
   const [routineLabel, setRoutineLabel] = useState<string>('软糯发呆中');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -259,6 +275,12 @@ export default function App() {
   const nextBurrowIdleThresholdRef = useRef<number>(15000 + Math.random() * 5000);
   const toastTimerRef = useRef<number | null>(null);
   const wheelEndTimerRef = useRef<number | null>(null);
+  const statusFloatTimerRef = useRef<number | null>(null);
+  const wheelPhaseRef = useRef<'IDLE' | 'RUNNING' | 'RESULT'>('IDLE');
+  const wheelTapCountRef = useRef<number>(0);
+  const wheelEndAtRef = useRef<number>(0);
+  const lastCountdownSyncAtRef = useRef<number>(0);
+  const lastRainbowStarAtRef = useRef<number>(0);
   const pendingActionRef = useRef<PendingTargetAction>('NONE');
   const lastDisplayedActionRef = useRef<HamsterAction>('IDLE');
 
@@ -280,6 +302,10 @@ export default function App() {
     nextRoutineAt: performance.now() + 8500,
     blinkUntil: 0,
     nextBlinkAt: performance.now() + 2500,
+    wheelPaused: false,
+    wheelTapCount: 0,
+    wheelTapImpulse: 0,
+    rainbowStarsUntil: 0,
   });
 
   const feedbacksRef = useRef<FloatingFeedback[]>([]);
@@ -553,14 +579,56 @@ export default function App() {
         }
       }
 
+      // Tier 4 celebration rainbow stars overhead for 3 seconds
+      if (
+        cur.adopted &&
+        h.rainbowStarsUntil &&
+        now < h.rainbowStarsUntil &&
+        now - lastRainbowStarAtRef.current > 160
+      ) {
+        lastRainbowStarAtRef.current = now;
+        pushFeedback(
+          'RAINBOW_STAR',
+          '',
+          '#FFE66D',
+          h.u + (Math.random() - 0.5) * 1.1,
+          h.v + (Math.random() - 0.5) * 1.1,
+          21
+        );
+      }
+
       if (h.action === 'WHEEL') {
-        h.wheelAngle += dt * 11.5;
-        h.walkFrame += dt * 26;
-        if (now - lastWheelTick > 190) {
-          lastWheelTick = now;
-          soundEngine.playWheelTick();
+        if (wheelPhaseRef.current === 'RUNNING') {
+          const remaining = Math.max(0, wheelEndAtRef.current - now);
+          if (remaining <= 0) {
+            wheelPhaseRef.current = 'RESULT';
+            setWheelPhase('RESULT');
+            setWheelRemainingMs(0);
+            h.wheelPaused = true;
+            const res = evaluateWheelRushResult(wheelTapCountRef.current);
+            setWheelResult(res);
+            soundEngine.playWheelTierFanfare(res.tier);
+          } else if (now - lastCountdownSyncAtRef.current >= 50) {
+            lastCountdownSyncAtRef.current = now;
+            setWheelRemainingMs(remaining);
+          }
         }
-        if (now >= h.actionUntil) {
+
+        if (!h.wheelPaused) {
+          const taps = h.wheelTapCount ?? 0;
+          h.wheelTapImpulse = Math.max(0, (h.wheelTapImpulse ?? 0) - dt * 18);
+          const angularVel = 11.5 + Math.min(taps, 60) * 0.75 + (h.wheelTapImpulse ?? 0);
+          const legVel = 26 + Math.min(taps, 60) * 1.5 + (h.wheelTapImpulse ?? 0) * 1.8;
+          h.wheelAngle += dt * angularVel;
+          h.walkFrame += dt * legVel;
+          const tickInterval = taps > 0 ? Math.max(95, 190 - taps * 2) : 190;
+          if (now - lastWheelTick > tickInterval) {
+            lastWheelTick = now;
+            soundEngine.playWheelTick();
+          }
+        }
+
+        if (wheelPhaseRef.current === 'IDLE' && now >= h.actionUntil) {
           h.action = 'IDLE';
           h.u = 2.8;
           h.v = 3.2;
@@ -568,6 +636,9 @@ export default function App() {
           h.targetV = 3.2;
           h.squashY = 0.8;
           h.squashVel = 1.6;
+          h.wheelPaused = false;
+          h.wheelTapCount = 0;
+          h.wheelTapImpulse = 0;
           h.nextIdleDecisionAt = now + 2200;
           h.nextRoutineAt = now + 8000 + Math.random() * 7000;
         }
@@ -832,13 +903,22 @@ export default function App() {
 
   const handleWheel = () => {
     markPlayerInteracted();
-    if (isWheelRunning) {
-      showToastMessage(`${gameState.name}正在全力冲刺中！`);
+    if (isWheelRunning || wheelPhaseRef.current !== 'IDLE') {
+      showToastMessage(`${gameState.name}正在跑轮狂飙中！`);
       return;
     }
 
+    const now = performance.now();
     soundEngine.playClick();
     setIsWheelRunning(true);
+    wheelPhaseRef.current = 'RUNNING';
+    setWheelPhase('RUNNING');
+    wheelTapCountRef.current = 0;
+    setWheelTapCount(0);
+    setWheelResult(null);
+    setWheelRemainingMs(WHEEL_DURATION_MS);
+    wheelEndAtRef.current = now + WHEEL_DURATION_MS;
+    lastCountdownSyncAtRef.current = now;
 
     const h = hamsterRef.current;
     h.u = WHEEL_SPOT.u;
@@ -847,26 +927,105 @@ export default function App() {
     h.targetV = WHEEL_SPOT.v;
     pendingActionRef.current = 'NONE';
     h.action = 'WHEEL';
-    h.actionUntil = performance.now() + WHEEL_DURATION_MS;
-    h.nextRoutineAt = performance.now() + WHEEL_DURATION_MS + 9000;
+    h.wheelPaused = false;
+    h.wheelTapCount = 0;
+    h.wheelTapImpulse = 0;
+    h.actionUntil = now + WHEEL_DURATION_MS + 60000;
+    h.nextRoutineAt = now + WHEEL_DURATION_MS + 9000;
+  };
 
-    if (wheelEndTimerRef.current) window.clearTimeout(wheelEndTimerRef.current);
-    wheelEndTimerRef.current = window.setTimeout(() => {
-      setIsWheelRunning(false);
-      soundEngine.playWheelFinish();
-      setGameState((prev) => {
-        const next: HamsterSaveState = {
-          ...prev,
-          hunger: clamp(prev.hunger - 6, 0, 100),
-          thirst: clamp(prev.thirst - 8, 0, 100),
-          coins: prev.coins + 15,
-        };
-        return appendDiaryToState(next, 'WHEEL', showDiaryRef.current);
-      });
-      pushFeedback('COIN', '+15', '#FFD447', 2.8, 3.2, 24);
-      pushFeedback('FLOWER', '', '#FF9EBB', 2.5, 3.0, 20);
-      showToastMessage('跑轮冲刺完成！获得 15 金币！');
-    }, WHEEL_DURATION_MS);
+  const handleWheelTap = useCallback(() => {
+    if (wheelPhaseRef.current !== 'RUNNING') return;
+    markPlayerInteracted();
+
+    wheelTapCountRef.current += 1;
+    const nextTaps = wheelTapCountRef.current;
+    setWheelTapCount(nextTaps);
+
+    const h = hamsterRef.current;
+    h.wheelTapCount = nextTaps;
+    h.wheelTapImpulse = Math.min(20, (h.wheelTapImpulse ?? 0) + 4.8);
+    h.squashY = 0.85;
+    h.squashVel = 1.6;
+
+    soundEngine.playWheelTapBoost(nextTaps);
+
+    const fxKind =
+      nextTaps >= 20 || Math.random() < 0.35 ? 'SPARK' : 'SWEAT';
+    pushFeedback(
+      fxKind,
+      '',
+      fxKind === 'SPARK' ? '#FFA63D' : '#8CE0FF',
+      WHEEL_SPOT.u + (Math.random() - 0.5) * 1.1,
+      WHEEL_SPOT.v + (Math.random() - 0.5) * 1.1,
+      14 + Math.random() * 8
+    );
+  }, [markPlayerInteracted, pushFeedback]);
+
+  const handleClaimWheelReward = () => {
+    if (!wheelResult) return;
+    const res = wheelResult;
+    const now = performance.now();
+
+    markPlayerInteracted();
+    soundEngine.playCoin();
+
+    setGameState((prev) => {
+      let next: HamsterSaveState = {
+        ...prev,
+        coins: prev.coins + res.coinsGain,
+        hunger: clamp(prev.hunger + res.hungerDelta, 0, 100),
+        thirst: clamp(prev.thirst + res.thirstDelta, 0, 100),
+      };
+      if (res.diaryText) {
+        next = appendDiaryToState(next, 'WHEEL', showDiaryRef.current, res.diaryText);
+      } else {
+        next = appendDiaryToState(next, 'WHEEL', showDiaryRef.current);
+      }
+      return next;
+    });
+
+    // Status bar floating delta text animation
+    setStatusFloatDeltas({
+      id: `delta-${Date.now()}`,
+      coinsText: `+${res.coinsGain}`,
+      hungerText: res.hungerDelta !== 0 ? `${res.hungerDelta}` : undefined,
+      thirstText: res.thirstDelta !== 0 ? `${res.thirstDelta}` : undefined,
+    });
+    if (statusFloatTimerRef.current) window.clearTimeout(statusFloatTimerRef.current);
+    statusFloatTimerRef.current = window.setTimeout(() => {
+      setStatusFloatDeltas(null);
+    }, 1800);
+
+    const h = hamsterRef.current;
+    h.wheelPaused = false;
+    h.wheelTapCount = 0;
+    h.wheelTapImpulse = 0;
+    h.action = 'IDLE';
+    h.u = 2.8;
+    h.v = 3.2;
+    h.targetU = 2.8;
+    h.targetV = 3.2;
+    h.squashY = 0.78;
+    h.squashVel = 1.9;
+    h.nextIdleDecisionAt = now + 2400;
+    h.nextRoutineAt = now + 9000 + Math.random() * 5000;
+
+    pushFeedback('COIN', `+${res.coinsGain}`, '#FFD447', 2.8, 3.2, 24);
+    pushFeedback('SWEAT', '', '#8CE0FF', 2.5, 3.1, 18);
+    pushFeedback('HEART', '', '#FF8FA3', 3.0, 3.0, 20);
+
+    if (res.rainbowStars) {
+      h.rainbowStarsUntil = now + 3200;
+      lastRainbowStarAtRef.current = now - 200;
+      pushFeedback('RAINBOW_STAR', '', '#FFE66D', 2.8, 3.2, 22);
+    }
+
+    wheelPhaseRef.current = 'IDLE';
+    setWheelPhase('IDLE');
+    setWheelResult(null);
+    setIsWheelRunning(false);
+    showToastMessage(`${res.title}！获得 +${res.coinsGain} 金币！`);
   };
 
   const getCanvasCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -1037,8 +1196,11 @@ export default function App() {
   const handleAdoptFresh = (breed: HamsterBreedId, name: string) => {
     if (wheelEndTimerRef.current) {
       window.clearTimeout(wheelEndTimerRef.current);
-      setIsWheelRunning(false);
     }
+    wheelPhaseRef.current = 'IDLE';
+    setWheelPhase('IDLE');
+    setWheelResult(null);
+    setIsWheelRunning(false);
     setGameState((prev) => ({
       ...INITIAL_GAME_STATE,
       adopted: true,
@@ -1054,6 +1216,9 @@ export default function App() {
     setShowAdoption(false);
     const h = hamsterRef.current;
     h.action = 'IDLE';
+    h.wheelPaused = false;
+    h.wheelTapCount = 0;
+    h.wheelTapImpulse = 0;
     h.squashY = 0.76;
     h.squashVel = 2.0;
     h.nextRoutineAt = performance.now() + 8000;
@@ -1205,11 +1370,19 @@ export default function App() {
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <div
-              className="pixel-biscuit-inset flex items-center gap-1.5 px-2 py-0.5 text-sm font-bold text-[#5E3A1B] tabular-nums whitespace-nowrap"
+              className="pixel-biscuit-inset relative flex items-center gap-1.5 px-2 py-0.5 text-sm font-bold text-[#5E3A1B] tabular-nums whitespace-nowrap"
               title="当前金币"
             >
               <PixelCoinIcon className="w-4 h-4" />
               <span>{gameState.coins}</span>
+              {statusFloatDeltas?.coinsText && (
+                <span
+                  key={statusFloatDeltas.id}
+                  className="animate-status-float pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-30 font-pixel-display text-sm font-bold text-[#D97A14] drop-shadow-[1px_1px_0_#FFF8E3]"
+                >
+                  {statusFloatDeltas.coinsText}
+                </span>
+              )}
             </div>
 
             <button
@@ -1314,20 +1487,40 @@ export default function App() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <PixelMeter
-              label="饱食度"
-              value={gameState.hunger}
-              fillColor="#E9A34B"
-              highlightColor="#FAD086"
-              alert={gameState.hunger < 30}
-            />
-            <PixelMeter
-              label="水分值"
-              value={gameState.thirst}
-              fillColor="#6CBDE6"
-              highlightColor="#A8E1FA"
-              alert={gameState.thirst < 30}
-            />
+            <div className="relative">
+              <PixelMeter
+                label="饱食度"
+                value={gameState.hunger}
+                fillColor="#E9A34B"
+                highlightColor="#FAD086"
+                alert={gameState.hunger < 30}
+              />
+              {statusFloatDeltas?.hungerText && (
+                <span
+                  key={`${statusFloatDeltas.id}-h`}
+                  className="animate-status-float pointer-events-none absolute -top-2 right-2 z-30 font-pixel-display text-sm font-bold text-[#C84A2E]"
+                >
+                  饱食 {statusFloatDeltas.hungerText}
+                </span>
+              )}
+            </div>
+            <div className="relative">
+              <PixelMeter
+                label="水分值"
+                value={gameState.thirst}
+                fillColor="#6CBDE6"
+                highlightColor="#A8E1FA"
+                alert={gameState.thirst < 30}
+              />
+              {statusFloatDeltas?.thirstText && (
+                <span
+                  key={`${statusFloatDeltas.id}-t`}
+                  className="animate-status-float pointer-events-none absolute -top-2 right-2 z-30 font-pixel-display text-sm font-bold text-[#2F6A94]"
+                >
+                  水分 {statusFloatDeltas.thirstText}
+                </span>
+              )}
+            </div>
             <PixelMeter
               label="豪宅清洁度"
               value={gameState.cleanliness}
@@ -1459,6 +1652,19 @@ export default function App() {
         breed={gameState.breed}
         entries={gameState.diary}
         onClose={() => setShowDiary(false)}
+      />
+
+      <WheelCountdownOverlay
+        active={wheelPhase === 'RUNNING'}
+        remainingMs={wheelRemainingMs}
+        tapCount={wheelTapCount}
+        onTap={handleWheelTap}
+      />
+
+      <WheelResultModal
+        result={wheelPhase === 'RESULT' ? wheelResult : null}
+        hamsterName={gameState.name}
+        onClaim={handleClaimWheelReward}
       />
     </div>
   );

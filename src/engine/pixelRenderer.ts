@@ -37,6 +37,10 @@ export interface HamsterRuntime {
   nextRoutineAt: number;
   blinkUntil: number;
   nextBlinkAt: number;
+  wheelPaused?: boolean;
+  wheelTapCount?: number;
+  wheelTapImpulse?: number;
+  rainbowStarsUntil?: number;
 }
 
 export interface RenderContextState {
@@ -1118,8 +1122,57 @@ function drawWheelWithOptionalHamster(
   px(ctx, cx - 2, cy - 2, '#6A4121', 4, 4);
   px(ctx, cx - 1, cy - 1, isRainbow ? '#FFE066' : '#E3B079', 2, 2);
 
+  const tapCount = state.hamster.wheelTapCount ?? 0;
+  const isWheelActivelySpinning = hamsterInside && !state.hamster.wheelPaused;
+
+  // Dynamic speed lines & pixel afterimages behind the running hamster as taps build up
+  if (isWheelActivelySpinning && tapCount >= 10) {
+    const streakCount = tapCount >= 40 ? 6 : tapCount >= 25 ? 4 : 2;
+    const streakColors =
+      tapCount >= 40
+        ? ['#FFF5B8', '#FF9F43', '#FF6B8B', '#7AE2FF']
+        : tapCount >= 25
+        ? ['#FFF6CE', '#FFE066', '#FFA94D']
+        : ['#FFF8E7', '#F2D7B4'];
+
+    for (let s = 0; s < streakCount; s++) {
+      const tickShift = Math.floor(state.now * (0.04 + Math.min(tapCount, 60) * 0.002) + s * 7);
+      const sx = cx - 15 + ((tickShift % 9) - 4);
+      const sy = cy - 9 + s * 4 + (s % 2);
+      const sw = 4 + (s % 3) * 2 + (tapCount >= 35 ? 2 : 0);
+      px(ctx, sx, sy, streakColors[s % streakColors.length], sw, 1);
+    }
+
+    // Translucent pixel afterimage ghosts (残影) behind the hamster
+    if (tapCount >= 22) {
+      const ghostOffsets = tapCount >= 38 ? [-6, -3] : [-4];
+      ghostOffsets.forEach((offsetX, gIdx) => {
+        ctx.save();
+        ctx.globalAlpha = tapCount >= 38 ? (gIdx === 0 ? 0.2 : 0.34) : 0.28;
+        drawPixelHamsterAtScreen(ctx, cx + offsetX, cy + 12, state, true, true);
+        ctx.restore();
+      });
+    }
+  }
+
   if (hamsterInside) {
-    drawPixelHamsterAtScreen(ctx, cx, cy + 12, state, true);
+    const dashJitter =
+      isWheelActivelySpinning && tapCount >= 35
+        ? Math.round(Math.sin(state.now * 0.09) * 1)
+        : 0;
+    drawPixelHamsterAtScreen(ctx, cx + dashJitter, cy + 12, state, true);
+  }
+
+  // Fiery outer rim glints at god-speed (>= 40 taps), kept on bottom-side rim so face stays clear
+  if (isWheelActivelySpinning && tapCount >= 40) {
+    for (let k = 0; k < 4; k++) {
+      const a = state.hamster.wheelAngle * 1.4 + k * (Math.PI / 2);
+      const sx = Math.round(cx + Math.cos(a) * (r + 1));
+      const sy = Math.round(cy + Math.sin(a) * (r + 1));
+      if (sy > cy + 2 || Math.abs(sx - cx) > r - 3) {
+        px(ctx, sx, sy, k % 2 === 0 ? '#FFE66D' : '#FF7B54', 2, 1);
+      }
+    }
   }
 }
 
@@ -1263,7 +1316,8 @@ function drawPixelHamsterAtScreen(
   sx: number,
   sy: number,
   state: RenderContextState,
-  inWheel = false
+  inWheel = false,
+  isGhost = false
 ) {
   const palette = BREED_PALETTES[state.breed];
   const { hamster, hunger, thirst, cleanliness, now } = state;
@@ -1273,8 +1327,9 @@ function drawPixelHamsterAtScreen(
   const { fat, rx, ry, mochiSpread, cheekBulge } = getHamsterDimensions(state.weight);
 
   const breath = Math.sin(now * 0.0042) * 0.038;
+  const isWheelPaused = inWheel && Boolean(hamster.wheelPaused);
   const hopBounce =
-    hamster.action === 'WALKING' || hamster.action === 'WHEEL'
+    !isWheelPaused && (hamster.action === 'WALKING' || hamster.action === 'WHEEL')
       ? Math.abs(Math.sin(hamster.walkFrame * 0.5)) * 1.5
       : 0;
 
@@ -1507,7 +1562,7 @@ function drawPixelHamsterAtScreen(
   if (hamster.action !== 'SAND_BATHING') {
     const footSpread = Math.max(3, Math.round((rx * 0.45) * scaleX));
     const stepOffset =
-      hamster.action === 'WALKING' || hamster.action === 'WHEEL'
+      !isWheelPaused && (hamster.action === 'WALKING' || hamster.action === 'WHEEL')
         ? Math.round(Math.sin(hamster.walkFrame) * 1.5)
         : 0;
     px(ctx, sx - footSpread - 1, drawY - 1 + stepOffset, palette.earInner, 3, 2);
@@ -1515,7 +1570,7 @@ function drawPixelHamsterAtScreen(
   }
 
   // Happy coat sheen sparkles
-  if (isHappy && hamster.action !== 'NAPPING') {
+  if (!isGhost && isHappy && hamster.action !== 'NAPPING') {
     const twinkle1 = Math.floor(now / 320) % 4;
     if (twinkle1 === 0 || twinkle1 === 1) {
       const sp1 = { x: sx - Math.round(rx * 0.55), y: headTopY + 3 };
@@ -1596,6 +1651,46 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
     px(ctx, x, y - 6, '#FFA3A3', 1, 2);
     px(ctx, x - 1, y, '#5E3A24', 4, 3);
     px(ctx, x, y + 1, '#FF5C5C', 2, 1);
+    return;
+  }
+
+  if (item.kind === 'SWEAT') {
+    // Pixel blue-white sweat droplet
+    const x = p.x;
+    const y = p.y;
+    px(ctx, x, y - 4, '#5E6E8A', 2, 1);
+    px(ctx, x - 1, y - 3, '#5E6E8A', 4, 3);
+    px(ctx, x, y - 3, '#8CE0FF', 2, 3);
+    px(ctx, x, y - 2, '#FFFFFF', 1, 1);
+    return;
+  }
+
+  if (item.kind === 'SPARK') {
+    // Fiery pixel spark burst
+    const x = p.x;
+    const y = p.y;
+    const flicker = Math.floor(now / 65) % 2 === 0;
+    const outerCol = flicker ? '#FF6B3D' : '#FFA63D';
+    px(ctx, x - 2, y, outerCol, 5, 1);
+    px(ctx, x, y - 2, outerCol, 1, 5);
+    px(ctx, x - 1, y - 1, '#FFE875', 3, 3);
+    px(ctx, x, y, '#FFFFFF', 1, 1);
+    return;
+  }
+
+  if (item.kind === 'RAINBOW_STAR') {
+    // Rainbow twinkling 4-point pixel star
+    const x = p.x;
+    const y = p.y;
+    const rainbow = ['#FF7096', '#FFA94D', '#FFE66D', '#6EEB83', '#6CCBFF', '#B98EFF'];
+    const idx = Math.floor(now / 120 + item.u * 4 + item.v * 3) % rainbow.length;
+    const starCol = rainbow[idx];
+    px(ctx, x - 1, y - 3, '#5D3E29', 3, 7);
+    px(ctx, x - 3, y - 1, '#5D3E29', 7, 3);
+    px(ctx, x, y - 2, starCol, 1, 5);
+    px(ctx, x - 2, y, starCol, 5, 1);
+    px(ctx, x - 1, y - 1, starCol, 3, 3);
+    px(ctx, x, y, '#FFFDF5', 1, 1);
     return;
   }
 
