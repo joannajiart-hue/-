@@ -37,7 +37,7 @@ export const WheelCountdownOverlay: React.FC<WheelCountdownOverlayProps> = ({
       : { label: '🐾 刚刚热身起步~', color: 'text-[#6E4F39]' };
 
   const progressRatio = Math.min(1, tapCount / 45);
-  const filledTicks = Math.round(progressRatio * 12);
+  const filledTicks = Math.round(progressRatio * 10);
 
   const triggerTap = () => {
     setTapPulse(true);
@@ -48,7 +48,7 @@ export const WheelCountdownOverlay: React.FC<WheelCountdownOverlayProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex flex-col items-center justify-start pt-14 sm:pt-20 px-3 select-none touch-manipulation cursor-pointer bg-[#3D2819]/15"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-start pt-1.5 sm:pt-2.5 px-2 sm:px-4 select-none touch-manipulation cursor-pointer bg-transparent"
       onPointerDown={(e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         triggerTap();
@@ -56,53 +56,60 @@ export const WheelCountdownOverlay: React.FC<WheelCountdownOverlayProps> = ({
       role="region"
       aria-label="5秒跑轮狂飙连击挑战，点击屏幕任意位置或按钮加速"
     >
-      <div className="pixel-biscuit-panel w-full max-w-md px-3 py-2.5 text-center text-[#4D3322] shadow-none">
-        <div className="flex items-center justify-center gap-2 font-pixel-display text-base sm:text-xl font-bold text-[#4D3322]">
-          <PixelWheelIcon className="w-6 h-6" />
-          <span className="tabular-nums">
-            狂点屏幕给鼠鼠加速！⏱️ {remainingSec}s
-          </span>
-        </div>
+      {/* Compact top-pinned floating HUD bar — keeps the entire mansion, wheel & hamster 100% unobstructed */}
+      <div className="pixel-biscuit-panel w-full max-w-2xl px-2 py-1 text-[#4D3322] shadow-none">
+        <div className="flex items-center justify-between gap-2 sm:gap-3">
+          {/* Left: Countdown + Live Combo + Compact Progress Bar */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold leading-tight">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <PixelWheelIcon className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span className="font-pixel-display text-sm sm:text-base text-[#4D3322] tabular-nums truncate">
+                  狂点加速！⏱️ {remainingSec}s
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                <span className={`hidden sm:inline text-xs ${currentStage.color}`}>
+                  {currentStage.label}
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-[#4D3322]">
+                  {tapCount}次
+                </span>
+              </div>
+            </div>
 
-        {/* Live combo counter & pixel speed gauge */}
-        <div className="pixel-biscuit-inset mt-2 px-2.5 py-1.5">
-          <div className="flex items-center justify-between text-xs sm:text-sm font-bold mb-1 tabular-nums">
-            <span className={currentStage.color}>{currentStage.label}</span>
-            <span className="text-[#4D3322]">连击 {tapCount} 次</span>
+            <div className="grid grid-cols-10 gap-[2px] p-[2px] mt-1 bg-[#6D4E3B]">
+              {Array.from({ length: 10 }).map((_, idx) => {
+                const filled = idx < filledTicks;
+                const tickColor = !filled
+                  ? '#836A5C'
+                  : idx >= 8
+                  ? '#FF6B5B'
+                  : idx >= 6
+                  ? '#F4B43F'
+                  : '#A2C45B';
+                const topColor = !filled
+                  ? '#6F584B'
+                  : idx >= 8
+                  ? '#FFB0A6'
+                  : idx >= 6
+                  ? '#FFE38A'
+                  : '#C7E382';
+                return (
+                  <div
+                    key={idx}
+                    className="h-2"
+                    style={{
+                      backgroundColor: tickColor,
+                      borderTop: `2px solid ${topColor}`,
+                    }}
+                  />
+                );
+              })}
+            </div>
           </div>
-          <div className="grid grid-cols-12 gap-[2px] p-[3px] bg-[#6D4E3B]">
-            {Array.from({ length: 12 }).map((_, idx) => {
-              const filled = idx < filledTicks;
-              const tickColor = !filled
-                ? '#836A5C'
-                : idx >= 10
-                ? '#FF6B5B'
-                : idx >= 7
-                ? '#F4B43F'
-                : '#A2C45B';
-              const topColor = !filled
-                ? '#6F584B'
-                : idx >= 10
-                ? '#FFB0A6'
-                : idx >= 7
-                ? '#FFE38A'
-                : '#C7E382';
-              return (
-                <div
-                  key={idx}
-                  className="h-2.5"
-                  style={{
-                    backgroundColor: tickColor,
-                    borderTop: `2px solid ${topColor}`,
-                  }}
-                />
-              );
-            })}
-          </div>
-        </div>
 
-        {/* Big Prominent TAP Button */}
-        <div className="mt-2.5 flex justify-center">
+          {/* Right: Compact Prominent Pixel TAP Button */}
           <button
             type="button"
             onKeyDown={(e) => {
@@ -111,17 +118,13 @@ export const WheelCountdownOverlay: React.FC<WheelCountdownOverlayProps> = ({
                 triggerTap();
               }
             }}
-            className={`pixel-biscuit-btn-gold w-full py-2.5 px-4 font-pixel-display text-xl sm:text-2xl font-bold tracking-wide cursor-pointer ${
+            className={`pixel-biscuit-btn-gold shrink-0 py-1 px-2.5 sm:px-3.5 font-pixel-display text-sm sm:text-base font-bold whitespace-nowrap cursor-pointer ${
               tapPulse ? 'is-tapped' : ''
             }`}
           >
             ⚡ TAP 加油！⚡
           </button>
         </div>
-
-        <p className="mt-1.5 text-[11px] font-bold text-[#6E4F39]">
-          提示：单人猛点或双人合力狂点屏幕任意位置都有效！
-        </p>
       </div>
     </div>
   );
