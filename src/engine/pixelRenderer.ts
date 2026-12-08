@@ -7,6 +7,7 @@ import {
   LitterItem,
   MAX_WEIGHT,
   MIN_WEIGHT,
+  SnackId,
 } from '../types/game';
 
 export const CANVAS_W = 240;
@@ -41,6 +42,8 @@ export interface HamsterRuntime {
   wheelTapCount?: number;
   wheelTapImpulse?: number;
   rainbowStarsUntil?: number;
+  eatingSnack?: SnackId;
+  eatStartedAt?: number;
 }
 
 export interface RenderContextState {
@@ -56,6 +59,7 @@ export interface RenderContextState {
   hoveredLitterId: string | null;
   hoveredHamster: boolean;
   now: number;
+  sweetBuffActive?: boolean;
 }
 
 export interface ScreenBounds {
@@ -1321,8 +1325,20 @@ function drawPixelHamsterAtScreen(
 ) {
   const palette = BREED_PALETTES[state.breed];
   const { hamster, hunger, thirst, cleanliness, now } = state;
-  const isHappy = hunger >= 60 && thirst >= 60 && cleanliness >= 60;
-  const isNeglected = hunger < 30 || thirst < 30 || cleanliness <= 40;
+  const isHappy =
+    Boolean(state.sweetBuffActive) ||
+    (hunger >= 60 && thirst >= 60 && cleanliness >= 60);
+  const isNeglected =
+    !state.sweetBuffActive &&
+    (hunger < 30 || thirst < 30 || cleanliness <= 40);
+
+  const eatElapsed =
+    hamster.action === 'EATING'
+      ? Math.max(0, now - (hamster.eatStartedAt ?? now))
+      : 0;
+  const isEatingChew = hamster.action === 'EATING' && eatElapsed < 1950;
+  const isEatingFinish = hamster.action === 'EATING' && eatElapsed >= 1950;
+  const cheekPuff = isEatingChew ? (Math.sin(now * 0.026) > 0 ? 1 : 0) : 0;
 
   const { fat, rx, ry, mochiSpread, cheekBulge } = getHamsterDimensions(state.weight);
 
@@ -1381,7 +1397,7 @@ function drawPixelHamsterAtScreen(
     if (ny < -0.25) {
       widthFactor = 0.78 + (ny + 0.25) * -0.08;
     } else if (ny >= -0.25 && ny <= 0.15) {
-      widthFactor = 0.92 + (cheekBulge / rx) * 0.48;
+      widthFactor = 0.92 + ((cheekBulge + cheekPuff * 1.35) / rx) * 0.48;
     } else {
       const bottomProgress = (ny - 0.15) / 0.85;
       widthFactor = 0.96 + (mochiSpread / rx) * Math.sin(bottomProgress * Math.PI * 0.78);
@@ -1484,10 +1500,27 @@ function drawPixelHamsterAtScreen(
   const eyeSpread = Math.max(3, Math.round((2.6 + fat * 1.0) * scaleX));
   const isBlinking = now < hamster.blinkUntil;
 
-  // Rosy cheeks (extra bright wide blush when surprised/shy!)
-  if (hamster.action === 'SURPRISED_ROLL') {
+  // Rosy cheeks (extra bright wide blush when surprised/shy or puffing during mukbang!)
+  if (hamster.action === 'SURPRISED_ROLL' || isEatingFinish) {
     px(ctx, faceCenterX - eyeSpread - 3, eyeY + 2, '#FF8DA1', 3, 2);
     px(ctx, faceCenterX + eyeSpread + 1, eyeY + 2, '#FF8DA1', 3, 2);
+  } else if (isEatingChew) {
+    px(
+      ctx,
+      faceCenterX - eyeSpread - 2 - cheekPuff,
+      eyeY + 2,
+      palette.blush,
+      2 + cheekPuff,
+      1 + cheekPuff
+    );
+    px(
+      ctx,
+      faceCenterX + eyeSpread + 1,
+      eyeY + 2,
+      palette.blush,
+      2 + cheekPuff,
+      1 + cheekPuff
+    );
   } else {
     px(ctx, faceCenterX - eyeSpread - 2, eyeY + 2, palette.blush, 2, 1);
     px(ctx, faceCenterX + eyeSpread + 1, eyeY + 2, palette.blush, 2, 1);
@@ -1496,7 +1529,8 @@ function drawPixelHamsterAtScreen(
   if (
     hamster.action === 'PETTED' ||
     hamster.action === 'SAND_BATHING' ||
-    hamster.action === 'SURPRISED_ROLL'
+    hamster.action === 'SURPRISED_ROLL' ||
+    isEatingFinish
   ) {
     px(ctx, faceCenterX - eyeSpread - 1, eyeY, palette.eye, 2, 1);
     px(ctx, faceCenterX - eyeSpread, eyeY - 1, palette.eye, 1, 1);
@@ -1531,7 +1565,7 @@ function drawPixelHamsterAtScreen(
   } else if (hamster.action !== 'NAPPING') {
     px(ctx, faceCenterX - 1, eyeY + 3, palette.outline, 1, 1);
     px(ctx, faceCenterX + 1, eyeY + 3, palette.outline, 1, 1);
-    if (hamster.action === 'EATING' && Math.floor(now / 130) % 2 === 0) {
+    if (hamster.action === 'EATING' && Math.floor(now / 120) % 2 === 0) {
       px(ctx, faceCenterX, eyeY + 4, '#EA7C8C', 1, 1);
     }
   }
@@ -1545,10 +1579,44 @@ function drawPixelHamsterAtScreen(
     px(ctx, faceCenterX - eyeSpread - 1, cheekY, palette.earInner, 2, 2);
     px(ctx, faceCenterX + eyeSpread, cheekY + (1 - rub), palette.earInner, 2, 2);
   } else if (hamster.action === 'EATING') {
-    px(ctx, faceCenterX - 2, pawY - 1, palette.earInner, 2, 2);
-    px(ctx, faceCenterX + 1, pawY - 1, palette.earInner, 2, 2);
-    px(ctx, faceCenterX, pawY - 2, '#6A5240', 2, 2);
-    px(ctx, faceCenterX, pawY - 1, '#F3D89A', 1, 1);
+    if (isEatingFinish) {
+      // Food finished! Cute lip-smacking & whisker-wiping gesture
+      const wipe = Math.floor(now / 115) % 2;
+      px(ctx, faceCenterX - 3, eyeY + 2 + wipe, palette.earInner, 2, 2);
+      px(ctx, faceCenterX + 2, eyeY + 3 - wipe, palette.earInner, 2, 2);
+    } else {
+      // Holding the specific snack between both front paws!
+      const bob = cheekPuff;
+      px(ctx, faceCenterX - 3, pawY - 1 - bob, palette.earInner, 2, 2);
+      px(ctx, faceCenterX + 2, pawY - 1 - bob, palette.earInner, 2, 2);
+
+      const snackId = hamster.eatingSnack ?? 'SUNFLOWER_SEED';
+      const fx = faceCenterX - 1;
+      const fy = pawY - 3 - bob;
+      if (snackId === 'CHEESE') {
+        // Yellow Swiss cheese wedge with tiny dark hole
+        px(ctx, fx - 1, fy - 1, '#6A4121', 5, 4);
+        px(ctx, fx, fy, '#FFD54F', 3, 2);
+        px(ctx, fx, fy - 1, '#FFF3A8', 2, 1);
+        px(ctx, fx + 1, fy + 1, '#C47714', 1, 1);
+      } else if (snackId === 'STRAWBERRY') {
+        // Red strawberry with green leaf crown
+        px(ctx, fx, fy - 1, '#64B852', 3, 1);
+        px(ctx, fx - 1, fy, '#6E2E35', 5, 4);
+        px(ctx, fx, fy, '#E84F60', 3, 3);
+        px(ctx, fx + 1, fy + 1, '#FFE680', 1, 1);
+      } else if (snackId === 'CHICKEN') {
+        // Cream-beige freeze-dried chicken cube
+        px(ctx, fx - 1, fy, '#6A4121', 5, 4);
+        px(ctx, fx, fy, '#FFF3DC', 3, 1);
+        px(ctx, fx, fy + 1, '#EAD0A8', 3, 2);
+        px(ctx, fx + 2, fy + 1, '#C99A63', 1, 2);
+      } else {
+        // Classic black-and-cream sunflower seed
+        px(ctx, fx, fy, '#4C3A2F', 3, 3);
+        px(ctx, fx + 1, fy, '#F5E9D3', 1, 2);
+      }
+    }
   } else if (hamster.action === 'DRINKING') {
     px(ctx, faceCenterX - 2, pawY - 2, palette.earInner, 2, 2);
     px(ctx, faceCenterX + 1, pawY - 2, palette.earInner, 2, 2);
@@ -1705,11 +1773,14 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
     return;
   }
 
+  ctx.save();
   ctx.font = 'bold 7px "DotGothic16", sans-serif';
+  ctx.textAlign = 'center';
   ctx.fillStyle = '#5A371C';
-  ctx.fillText(item.text, p.x - 8, p.y + 1);
+  ctx.fillText(item.text, p.x + 1, p.y + 1);
   ctx.fillStyle = item.color;
-  ctx.fillText(item.text, p.x - 9, p.y);
+  ctx.fillText(item.text, p.x, p.y);
+  ctx.restore();
 }
 
 export function getHamsterScreenBounds(state: RenderContextState): ScreenBounds {

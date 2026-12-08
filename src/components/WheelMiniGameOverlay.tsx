@@ -215,6 +215,11 @@ export const WheelResultModal: React.FC<WheelResultModalProps> = ({
               </span>
             )}
           </div>
+          {result.sweetBuffBonusCoins > 0 && (
+            <div className="mt-1.5 inline-block px-2 py-0.5 bg-[#FFE8EE] border border-[#D47088] text-[#A83853] text-[11px] font-bold tabular-nums">
+              🍓 甜度爆表 Buff 加成：额外 +{result.sweetBuffBonusCoins} 金币（+50%）！
+            </div>
+          )}
           {result.rainbowStars && (
             <div className="mt-2 inline-flex items-center justify-center gap-1 text-xs font-bold text-[#B03425]">
               <PixelSparkleIcon className="w-4 h-4" />

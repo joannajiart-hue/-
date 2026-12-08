@@ -279,3 +279,104 @@ export const PixelDiaryIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) =
     <rect x="9" y="14" width="1" height="1" fill="#C44D60" />
   </svg>
 );
+
+/** 像素香甜小奶酪 (Pixel Swiss Cheese Wedge) */
+export const PixelCheeseIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`pixelated-canvas shrink-0 ${className}`}
+    aria-hidden="true"
+  >
+    {/* Outline */}
+    <rect x="7" y="2" width="3" height="1" fill="#6D4E3B" />
+    <rect x="5" y="3" width="2" height="1" fill="#6D4E3B" />
+    <rect x="10" y="3" width="2" height="1" fill="#6D4E3B" />
+    <rect x="3" y="4" width="2" height="1" fill="#6D4E3B" />
+    <rect x="12" y="4" width="1" height="2" fill="#6D4E3B" />
+    <rect x="2" y="5" width="1" height="7" fill="#6D4E3B" />
+    <rect x="13" y="6" width="1" height="6" fill="#6D4E3B" />
+    <rect x="3" y="12" width="10" height="1" fill="#6D4E3B" />
+    {/* Cheese top highlight */}
+    <rect x="7" y="3" width="3" height="1" fill="#FFF2A6" />
+    <rect x="5" y="4" width="7" height="2" fill="#FFE36E" />
+    <rect x="3" y="5" width="10" height="2" fill="#FFD147" />
+    {/* Cheese front slice */}
+    <rect x="3" y="7" width="10" height="5" fill="#F5B82E" />
+    <rect x="3" y="11" width="10" height="1" fill="#D9931A" />
+    {/* Swiss holes */}
+    <rect x="5" y="8" width="2" height="2" fill="#D18414" />
+    <rect x="9" y="7" width="2" height="2" fill="#D18414" />
+    <rect x="8" y="10" width="2" height="1" fill="#D18414" />
+    <rect x="7" y="5" width="2" height="1" fill="#E8A525" />
+  </svg>
+);
+
+/** 像素冻干草莓干 (Pixel Strawberry) */
+export const PixelStrawberryIcon: React.FC<IconProps> = ({
+  className = 'w-6 h-6',
+}) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`pixelated-canvas shrink-0 ${className}`}
+    aria-hidden="true"
+  >
+    {/* Leafy stem */}
+    <rect x="7" y="1" width="2" height="2" fill="#538D44" />
+    <rect x="4" y="2" width="8" height="2" fill="#67B552" />
+    <rect x="6" y="2" width="4" height="1" fill="#8CD874" />
+    {/* Berry outline */}
+    <rect x="3" y="4" width="10" height="1" fill="#6E2E35" />
+    <rect x="2" y="5" width="1" height="4" fill="#6E2E35" />
+    <rect x="13" y="5" width="1" height="4" fill="#6E2E35" />
+    <rect x="3" y="9" width="1" height="3" fill="#6E2E35" />
+    <rect x="12" y="9" width="1" height="3" fill="#6E2E35" />
+    <rect x="4" y="12" width="2" height="2" fill="#6E2E35" />
+    <rect x="10" y="12" width="2" height="2" fill="#6E2E35" />
+    <rect x="6" y="14" width="4" height="1" fill="#6E2E35" />
+    {/* Berry fill */}
+    <rect x="3" y="5" width="10" height="4" fill="#E84F60" />
+    <rect x="4" y="9" width="8" height="3" fill="#E84F60" />
+    <rect x="6" y="12" width="4" height="2" fill="#D13B4C" />
+    {/* Highlight & golden seeds */}
+    <rect x="4" y="5" width="2" height="3" fill="#FF8C98" />
+    <rect x="7" y="6" width="1" height="1" fill="#FFE680" />
+    <rect x="10" y="6" width="1" height="1" fill="#FFE680" />
+    <rect x="5" y="9" width="1" height="1" fill="#FFE680" />
+    <rect x="8" y="9" width="1" height="1" fill="#FFE680" />
+    <rect x="10" y="10" width="1" height="1" fill="#FFE680" />
+    <rect x="7" y="12" width="1" height="1" fill="#FFE680" />
+  </svg>
+);
+
+/** 像素鸡肉冻干粒 (Pixel Freeze-Dried Chicken Cube) */
+export const PixelChickenCubeIcon: React.FC<IconProps> = ({
+  className = 'w-6 h-6',
+}) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`pixelated-canvas shrink-0 ${className}`}
+    aria-hidden="true"
+  >
+    {/* Outline */}
+    <rect x="4" y="2" width="8" height="1" fill="#6D4E3B" />
+    <rect x="3" y="3" width="1" height="2" fill="#6D4E3B" />
+    <rect x="12" y="3" width="1" height="2" fill="#6D4E3B" />
+    <rect x="2" y="5" width="1" height="7" fill="#6D4E3B" />
+    <rect x="13" y="5" width="1" height="7" fill="#6D4E3B" />
+    <rect x="3" y="12" width="10" height="2" fill="#6D4E3B" />
+    {/* Top face */}
+    <rect x="4" y="3" width="8" height="3" fill="#FFF3DC" />
+    <rect x="5" y="4" width="5" height="1" fill="#FFFFFF" />
+    {/* Front face */}
+    <rect x="3" y="6" width="10" height="6" fill="#EAD0A8" />
+    <rect x="9" y="6" width="4" height="6" fill="#D5B07F" />
+    {/* Meat fiber flecks */}
+    <rect x="4" y="7" width="3" height="1" fill="#C99A63" />
+    <rect x="6" y="9" width="2" height="1" fill="#FFF5E2" />
+    <rect x="10" y="8" width="2" height="1" fill="#B98852" />
+    <rect x="4" y="11" width="5" height="1" fill="#C99A63" />
+  </svg>
+);

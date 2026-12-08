@@ -118,6 +118,12 @@ export function loadGameState(): HamsterSaveState {
       diary,
       hasUnreadDiary: Boolean(parsed.hasUnreadDiary),
       reachedMilestones,
+      sweetBuffRemainingSec: Math.max(
+        0,
+        typeof parsed.sweetBuffRemainingSec === 'number'
+          ? parsed.sweetBuffRemainingSec
+          : 0
+      ),
     };
   } catch {
     return { ...INITIAL_GAME_STATE };

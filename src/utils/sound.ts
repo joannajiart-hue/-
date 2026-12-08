@@ -169,6 +169,22 @@ class PixelAudioEngine {
     }
     this.playWheelFinish();
   }
+
+  public playSnackFinish(kind: 'NORMAL' | 'BUFF' | 'JACKPOT') {
+    if (kind === 'JACKPOT') {
+      this.playCoin();
+      this.playTone(1046.5, 0.14, 'triangle', 0.08, 0.14);
+      return;
+    }
+    if (kind === 'BUFF') {
+      this.playTone(783.99, 0.08, 'sine', 0.07, 0);
+      this.playTone(987.77, 0.09, 'sine', 0.07, 0.08);
+      this.playTone(1318.51, 0.15, 'triangle', 0.08, 0.16);
+      return;
+    }
+    this.playTone(620, 0.06, 'sine', 0.06, 0, 780);
+    this.playTone(860, 0.09, 'sine', 0.055, 0.07, 980);
+  }
 }
 
 export const soundEngine = new PixelAudioEngine();

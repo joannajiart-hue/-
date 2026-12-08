@@ -51,7 +51,78 @@ export type DiaryEventType =
   | 'FULL_MEAL'
   | 'WHEEL'
   | 'CLEAN'
-  | 'POKE_BUTT';
+  | 'POKE_BUTT'
+  | 'SNACK';
+
+export type SnackId =
+  | 'SUNFLOWER_SEED'
+  | 'CHEESE'
+  | 'STRAWBERRY'
+  | 'CHICKEN';
+
+export interface SnackItemConfig {
+  id: SnackId;
+  name: string;
+  price: number;
+  hungerGain: number;
+  weightGain: number;
+  sweetBuffSec: number;
+  bonusCoinsMin: number;
+  bonusCoinsMax: number;
+  badgeText: string;
+  diaryText: string | null;
+}
+
+export const SNACK_MENU: SnackItemConfig[] = [
+  {
+    id: 'SUNFLOWER_SEED',
+    name: '经典葵花籽',
+    price: 0,
+    hungerGain: 20,
+    weightGain: 1,
+    sweetBuffSec: 0,
+    bonusCoinsMin: 0,
+    bonusCoinsMax: 0,
+    badgeText: '饱食+20 · 体重+1g',
+    diaryText: null,
+  },
+  {
+    id: 'CHEESE',
+    name: '香甜小奶酪',
+    price: 10,
+    hungerGain: 25,
+    weightGain: 5,
+    sweetBuffSec: 0,
+    bonusCoinsMin: 0,
+    bonusCoinsMax: 0,
+    badgeText: '饱食+25 · 体重+5g',
+    diaryText: '奶酪香喷喷，肚子圆滚滚~',
+  },
+  {
+    id: 'STRAWBERRY',
+    name: '冻干草莓干',
+    price: 15,
+    hungerGain: 0,
+    weightGain: 0,
+    sweetBuffSec: 60,
+    bonusCoinsMin: 0,
+    bonusCoinsMax: 0,
+    badgeText: '心情100 · 跑轮金币+50%',
+    diaryText: '草莓干甜到心巴上了，鼠生真是太幸福了！',
+  },
+  {
+    id: 'CHICKEN',
+    name: '鸡肉冻干粒',
+    price: 20,
+    hungerGain: 30,
+    weightGain: 0,
+    sweetBuffSec: 0,
+    bonusCoinsMin: 15,
+    bonusCoinsMax: 25,
+    badgeText: '饱食+30 · 掉金币+15~25',
+    diaryText: null,
+  },
+];
 
 export interface DiaryEntry {
   id: string;
@@ -84,6 +155,10 @@ export const DIARY_COPY_POOL: Record<
   POKE_BUTT: [
     '偷偷睡个午觉还被戳屁股，吓得我胡须都抖了三下！(╬ﾟдﾟ)',
     '哼！竟然偷袭本鼠埋在垫料里的小屁屁，收下赔偿金币才原谅你！',
+  ],
+  SNACK: [
+    '草莓干甜到心巴上了，鼠生真是太幸福了！',
+    '奶酪香喷喷，肚子圆滚滚~',
   ],
 };
 
@@ -389,6 +464,7 @@ export interface HamsterSaveState {
   diary: DiaryEntry[];
   hasUnreadDiary: boolean;
   reachedMilestones: number[];
+  sweetBuffRemainingSec: number;
 }
 
 export interface FloatingFeedback {
@@ -421,6 +497,7 @@ export interface WheelRushTierResult {
   title: string;
   comment: string;
   coinsGain: number;
+  sweetBuffBonusCoins: number;
   hungerDelta: number;
   thirstDelta: number;
   rainbowStars: boolean;
@@ -430,8 +507,21 @@ export interface WheelRushTierResult {
 export const LIGHTSPEED_DIARY_TEXT =
   '今天和主人一起突破了光速！我感觉自己快要起飞啦！🚀';
 
-export function evaluateWheelRushResult(taps: number): WheelRushTierResult {
+export function evaluateWheelRushResult(
+  taps: number,
+  sweetBuffActive = false
+): WheelRushTierResult {
   const cps = Number((taps / 5).toFixed(1));
+  const withBuff = (baseCoins: number) => {
+    const finalCoins = sweetBuffActive
+      ? Math.round(baseCoins * 1.5)
+      : baseCoins;
+    return {
+      coinsGain: finalCoins,
+      sweetBuffBonusCoins: finalCoins - baseCoins,
+    };
+  };
+
   if (taps >= 45) {
     return {
       tier: 4,
@@ -440,7 +530,7 @@ export function evaluateWheelRushResult(taps: number): WheelRushTierResult {
       badgeLabel: '神仙双人手速',
       title: '🔥「超光速火花糯米糍」🔥',
       comment: '“神仙手速！！跑轮擦出了宇宙火花！今天谁也追不上本鼠！”',
-      coinsGain: 100,
+      ...withBuff(100),
       hungerDelta: 0,
       thirstDelta: 0,
       rainbowStars: true,
@@ -455,7 +545,7 @@ export function evaluateWheelRushResult(taps: number): WheelRushTierResult {
       badgeLabel: '极速爆发',
       title: '⚡「极速旋风小飞鼠」',
       comment: '“跑出残影！跑轮都要被你俩点起飞啦！”',
-      coinsGain: 50,
+      ...withBuff(50),
       hungerDelta: -8,
       thirstDelta: -10,
       rainbowStars: false,
@@ -470,7 +560,7 @@ export function evaluateWheelRushResult(taps: number): WheelRushTierResult {
       badgeLabel: '标准达标',
       title: '💨「活力运动健将」',
       comment: '“有模有样！小短腿倒腾得挺快，肚皮都跑热啦！”',
-      coinsGain: 25,
+      ...withBuff(25),
       hungerDelta: -6,
       thirstDelta: -8,
       rainbowStars: false,
@@ -484,7 +574,7 @@ export function evaluateWheelRushResult(taps: number): WheelRushTierResult {
     badgeLabel: '散步摸鱼',
     title: '🐾「慢吞吞散步鼠」',
     comment: '“鼠鼠表示：今天天气真好，主要是出来看风景哒~”',
-    coinsGain: 10,
+    ...withBuff(10),
     hungerDelta: -4,
     thirstDelta: -5,
     rainbowStars: false,
@@ -515,6 +605,7 @@ export const INITIAL_GAME_STATE: HamsterSaveState = {
   diary: [],
   hasUnreadDiary: false,
   reachedMilestones: [],
+  sweetBuffRemainingSec: 0,
 };
 
 export const MIN_WEIGHT = 20;

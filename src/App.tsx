@@ -13,6 +13,7 @@ import {
   PixelWheelIcon,
 } from './components/PixelIcons';
 import { ShopModal } from './components/ShopModal';
+import { SnackTrayPopover } from './components/SnackTrayPopover';
 import {
   WheelCountdownOverlay,
   WheelResultModal,
@@ -47,6 +48,7 @@ import {
   MIN_WEIGHT,
   PET_COOLDOWN_MS,
   ShopItem,
+  SnackItemConfig,
   WallpaperId,
   WEIGHT_DIARY_COPY,
   WEIGHT_MILESTONES,
@@ -120,7 +122,7 @@ function getRoutineStatusText(action: HamsterAction): string {
     case 'SNIFFING':
       return '食盆边嗅一嗅';
     case 'EATING':
-      return '捧着瓜子咔嚓吃';
+      return '捧着零食咔嚓吃';
     case 'DRINKING':
       return '水壶边咕嘟喝水';
     case 'WHEEL':
@@ -247,6 +249,7 @@ export default function App() {
   const [showAdoption, setShowAdoption] = useState<boolean>(() => !loadGameState().adopted);
   const [showShop, setShowShop] = useState<boolean>(false);
   const [showDiary, setShowDiary] = useState<boolean>(false);
+  const [showSnackTray, setShowSnackTray] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
   const [cursorMode, setCursorMode] = useState<'default' | 'pointer'>('default');
@@ -264,6 +267,7 @@ export default function App() {
   const [routineLabel, setRoutineLabel] = useState<string>('软糯发呆中');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const snackTrayWrapperRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<HamsterSaveState>(gameState);
   stateRef.current = gameState;
   const showDiaryRef = useRef<boolean>(showDiary);
@@ -281,6 +285,16 @@ export default function App() {
   const wheelEndAtRef = useRef<number>(0);
   const lastCountdownSyncAtRef = useRef<number>(0);
   const lastRainbowStarAtRef = useRef<number>(0);
+  const lastSweetBuffParticleAtRef = useRef<number>(0);
+  const pendingMealFinishRef = useRef<{
+    text: string;
+    color: string;
+    coinsDeltaText?: string;
+    hungerDeltaText?: string;
+    bonusCoins?: number;
+    kind: 'NORMAL' | 'BUFF' | 'JACKPOT';
+    triggered: boolean;
+  } | null>(null);
   const pendingActionRef = useRef<PendingTargetAction>('NONE');
   const lastDisplayedActionRef = useRef<HamsterAction>('IDLE');
 
@@ -306,6 +320,8 @@ export default function App() {
     wheelTapCount: 0,
     wheelTapImpulse: 0,
     rainbowStarsUntil: 0,
+    eatingSnack: 'SUNFLOWER_SEED',
+    eatStartedAt: 0,
   });
 
   const feedbacksRef = useRef<FloatingFeedback[]>([]);
@@ -433,6 +449,35 @@ export default function App() {
     }, 15000);
     return () => window.clearInterval(id);
   }, [gameState.adopted]);
+
+  // 60s Strawberry Sweet Buff countdown (only ticks while open — freezes on close!)
+  const hasSweetBuff = gameState.sweetBuffRemainingSec > 0;
+  useEffect(() => {
+    if (!gameState.adopted || !hasSweetBuff) return;
+    const id = window.setInterval(() => {
+      setGameState((prev) =>
+        prev.sweetBuffRemainingSec > 0
+          ? { ...prev, sweetBuffRemainingSec: prev.sweetBuffRemainingSec - 1 }
+          : prev
+      );
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [gameState.adopted, hasSweetBuff]);
+
+  // Close snack tray when clicking outside it
+  useEffect(() => {
+    if (!showSnackTray) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (
+        snackTrayWrapperRef.current &&
+        !snackTrayWrapperRef.current.contains(e.target as Node)
+      ) {
+        setShowSnackTray(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [showSnackTray]);
 
   // Main 60fps animation & autonomous hamster daily-routine brain loop
   useEffect(() => {
@@ -579,6 +624,26 @@ export default function App() {
         }
       }
 
+      // 60s Strawberry Sweet Buff overhead hearts & musical notes
+      if (
+        cur.adopted &&
+        cur.sweetBuffRemainingSec > 0 &&
+        h.action !== 'NAPPING' &&
+        h.action !== 'BURROW_NAP' &&
+        now - lastSweetBuffParticleAtRef.current > 700
+      ) {
+        lastSweetBuffParticleAtRef.current = now;
+        const kind = Math.random() < 0.5 ? 'HEART' : 'NOTE';
+        pushFeedback(
+          kind,
+          '',
+          kind === 'HEART' ? '#FF7A9E' : '#FF9BB8',
+          h.u + (Math.random() - 0.5) * 0.8,
+          h.v + (Math.random() - 0.5) * 0.8,
+          19
+        );
+      }
+
       // Tier 4 celebration rainbow stars overhead for 3 seconds
       if (
         cur.adopted &&
@@ -605,7 +670,10 @@ export default function App() {
             setWheelPhase('RESULT');
             setWheelRemainingMs(0);
             h.wheelPaused = true;
-            const res = evaluateWheelRushResult(wheelTapCountRef.current);
+            const res = evaluateWheelRushResult(
+              wheelTapCountRef.current,
+              cur.sweetBuffRemainingSec > 0
+            );
             setWheelResult(res);
             soundEngine.playWheelTierFanfare(res.tier);
           } else if (now - lastCountdownSyncAtRef.current >= 50) {
@@ -654,6 +722,45 @@ export default function App() {
         h.action === 'BURROW_NAP' ||
         h.action === 'SURPRISED_ROLL'
       ) {
+        if (
+          h.action === 'EATING' &&
+          now - (h.eatStartedAt ?? now) >= 1950 &&
+          pendingMealFinishRef.current &&
+          !pendingMealFinishRef.current.triggered
+        ) {
+          const reward = pendingMealFinishRef.current;
+          reward.triggered = true;
+          soundEngine.playSnackFinish(reward.kind);
+          pushFeedback('TEXT', reward.text, reward.color, h.u, h.v, 24);
+          if (reward.bonusCoins && reward.bonusCoins > 0) {
+            pushFeedback(
+              'COIN',
+              `+${reward.bonusCoins}`,
+              '#FFD447',
+              h.u + 0.45,
+              h.v,
+              28
+            );
+          }
+          if (reward.kind === 'BUFF') {
+            pushFeedback('HEART', '', '#FF6B8B', h.u - 0.35, h.v, 20);
+            pushFeedback('NOTE', '', '#FF9BB8', h.u + 0.35, h.v, 21);
+          }
+          if (reward.coinsDeltaText || reward.hungerDeltaText) {
+            setStatusFloatDeltas({
+              id: `snack-${Date.now()}`,
+              coinsText: reward.coinsDeltaText,
+              hungerText: reward.hungerDeltaText,
+            });
+            if (statusFloatTimerRef.current) {
+              window.clearTimeout(statusFloatTimerRef.current);
+            }
+            statusFloatTimerRef.current = window.setTimeout(() => {
+              setStatusFloatDeltas(null);
+            }, 1800);
+          }
+        }
+
         if (now >= h.actionUntil) {
           if (h.action === 'SAND_BATHING') {
             h.u = 6.4;
@@ -665,6 +772,8 @@ export default function App() {
           } else if (h.action === 'SURPRISED_ROLL') {
             h.squashY = 0.78;
             h.squashVel = 1.8;
+          } else if (h.action === 'EATING') {
+            pendingMealFinishRef.current = null;
           }
           h.action = 'IDLE';
           h.nextIdleDecisionAt = now + 2000;
@@ -699,7 +808,8 @@ export default function App() {
 
           if (pending === 'EAT') {
             h.action = 'EATING';
-            h.actionUntil = now + 2600;
+            h.eatStartedAt = now;
+            h.actionUntil = now + 2750;
             h.facing = 1;
             h.squashY = 0.84;
             h.squashVel = 1.4;
@@ -797,6 +907,7 @@ export default function App() {
             hoveredLitterId: hoverRef.current.litterId,
             hoveredHamster: hoverRef.current.hamster,
             now,
+            sweetBuffActive: cur.sweetBuffRemainingSec > 0,
           });
         }
       }
@@ -819,34 +930,126 @@ export default function App() {
       showToastMessage('小仓鼠正在跑轮上狂奔呢，等它跑完再喂吧~');
       return;
     }
-    if (gameState.hunger >= 100) {
+    soundEngine.playClick();
+    setShowSnackTray((prev) => !prev);
+  };
+
+  const handleSelectSnack = (snack: SnackItemConfig) => {
+    markPlayerInteracted();
+    if (isWheelRunning) {
+      showToastMessage('小仓鼠正在跑轮上狂奔呢，等它跑完再喂吧~');
+      return;
+    }
+    if (hamsterRef.current.action === 'EATING') {
+      soundEngine.playWarning();
+      showToastMessage(`${gameState.name}正在香喷喷地吃零食呢，等它吃完再喂吧~`);
+      return;
+    }
+    if (gameState.coins < snack.price) {
+      soundEngine.playWarning();
+      showToastMessage(`金币不足！${snack.name}需要 ${snack.price} 金币~`);
+      return;
+    }
+    if (snack.id === 'SUNFLOWER_SEED' && gameState.hunger >= 100) {
       soundEngine.playWarning();
       showToastMessage(`${gameState.name}已经吃饱啦，先消化一下吧~`);
       return;
     }
 
+    const chickenBonus =
+      snack.bonusCoinsMax > 0
+        ? snack.bonusCoinsMin +
+          Math.floor(
+            Math.random() * (snack.bonusCoinsMax - snack.bonusCoinsMin + 1)
+          )
+        : 0;
+
+    setShowSnackTray(false);
     soundEngine.playEat();
+
     setGameState((prev) => {
-      const nextHunger = clamp(prev.hunger + 20, 0, 100);
-      const nextWeight = clamp(prev.weight + 2, MIN_WEIGHT, MAX_WEIGHT);
+      if (prev.coins < snack.price) return prev;
+      const nextHunger = clamp(prev.hunger + snack.hungerGain, 0, 100);
+      const nextWeight = clamp(
+        prev.weight + snack.weightGain,
+        MIN_WEIGHT,
+        MAX_WEIGHT
+      );
       let next: HamsterSaveState = {
         ...prev,
         hunger: nextHunger,
         weight: nextWeight,
-        coins: prev.coins + 5,
+        coins: prev.coins - snack.price + chickenBonus,
+        sweetBuffRemainingSec:
+          snack.sweetBuffSec > 0
+            ? snack.sweetBuffSec
+            : prev.sweetBuffRemainingSec,
       };
       next = applyWeightMilestoneDiary(next, nextWeight, showDiaryRef.current);
-      if (nextHunger >= 90 && (prev.hunger < 90 || prev.diary[0]?.eventType !== 'FULL_MEAL')) {
+      if (snack.diaryText) {
+        next = appendDiaryToState(
+          next,
+          'SNACK',
+          showDiaryRef.current,
+          snack.diaryText
+        );
+      } else if (
+        nextHunger >= 90 &&
+        (prev.hunger < 90 || prev.diary[0]?.eventType !== 'FULL_MEAL')
+      ) {
         next = appendDiaryToState(next, 'FULL_MEAL', showDiaryRef.current);
       }
       return next;
     });
+
+    if (snack.id === 'CHEESE') {
+      pendingMealFinishRef.current = {
+        text: '体重+5g！',
+        color: '#FFD447',
+        hungerDeltaText: '+25',
+        kind: 'NORMAL',
+        triggered: false,
+      };
+      showToastMessage(`投喂香甜小奶酪！${gameState.name}幸福地鼓起腮帮子~`);
+    } else if (snack.id === 'STRAWBERRY') {
+      pendingMealFinishRef.current = {
+        text: '甜度爆表 Buff！',
+        color: '#FF8FB3',
+        kind: 'BUFF',
+        triggered: false,
+      };
+      showToastMessage(
+        `投喂冻干草莓干！60秒甜度爆表 Buff 启动，跑轮金币 +50%！`
+      );
+    } else if (snack.id === 'CHICKEN') {
+      pendingMealFinishRef.current = {
+        text: `私房金币+${chickenBonus}！`,
+        color: '#FFE688',
+        coinsDeltaText: `+${chickenBonus}`,
+        hungerDeltaText: '+30',
+        bonusCoins: chickenBonus,
+        kind: 'JACKPOT',
+        triggered: false,
+      };
+      showToastMessage(
+        `投喂顶级鸡肉冻干！${gameState.name}开心得掉出私房压岁金币 +${chickenBonus} 枚！`
+      );
+    } else {
+      pendingMealFinishRef.current = {
+        text: '饱食+20 体重+1g',
+        color: '#FFE688',
+        hungerDeltaText: '+20',
+        kind: 'NORMAL',
+        triggered: false,
+      };
+    }
 
     const h = hamsterRef.current;
     if (h.action === 'SAND_BATHING') {
       h.u = 6.4;
       h.v = 2.8;
     }
+    h.eatingSnack = snack.id;
     h.action = 'WALKING';
     h.targetU = FOOD_BOWL_STAND.u;
     h.targetV = FOOD_BOWL_STAND.v;
@@ -855,8 +1058,14 @@ export default function App() {
     h.squashY = 0.82;
     h.squashVel = 1.8;
 
-    pushFeedback('COIN', '+5', '#FFD447', FOOD_BOWL_STAND.u, FOOD_BOWL_STAND.v, 22);
-    pushFeedback('HEART', '', '#FF6B8B', FOOD_BOWL_STAND.u - 0.3, FOOD_BOWL_STAND.v, 18);
+    pushFeedback(
+      'HEART',
+      '',
+      '#FF6B8B',
+      FOOD_BOWL_STAND.u - 0.3,
+      FOOD_BOWL_STAND.v,
+      18
+    );
   };
 
   const handleWater = () => {
@@ -1318,21 +1527,28 @@ export default function App() {
     if (!next) soundEngine.playClick();
   };
 
+  const sweetBuffActive = gameState.sweetBuffRemainingSec > 0;
   const isHappy =
-    gameState.hunger >= 60 &&
-    gameState.thirst >= 60 &&
-    gameState.cleanliness >= 60;
+    sweetBuffActive ||
+    (gameState.hunger >= 60 &&
+      gameState.thirst >= 60 &&
+      gameState.cleanliness >= 60);
   const isNeglected =
-    gameState.hunger < 30 ||
-    gameState.thirst < 30 ||
-    gameState.cleanliness <= 40;
+    !sweetBuffActive &&
+    (gameState.hunger < 30 ||
+      gameState.thirst < 30 ||
+      gameState.cleanliness <= 40);
 
-  const moodLabel = isNeglected
+  const moodLabel = sweetBuffActive
+    ? '甜度爆表 · 心情100'
+    : isNeglected
     ? '委屈需要照顾'
     : isHappy
     ? '健康开心期'
     : '悠闲日常中';
-  const moodColor = isNeglected
+  const moodColor = sweetBuffActive
+    ? 'text-[#D64B75]'
+    : isNeglected
     ? 'text-[#B53D2E]'
     : isHappy
     ? 'text-[#4D7720]'
@@ -1480,6 +1696,11 @@ export default function App() {
               <span className={`font-bold ${moodColor}`}>{moodLabel}</span>
               <span className="text-[#8C6A50]" aria-hidden="true">·</span>
               <span className="text-[#6E4F39]">{routineLabel}</span>
+              {sweetBuffActive && (
+                <span className="px-1.5 py-0 bg-[#FFE4EC] border border-[#D46B88] text-[#B3395B] text-[11px] font-bold tabular-nums">
+                  🍓 甜度爆表 {gameState.sweetBuffRemainingSec}s · 跑轮金币+50%
+                </span>
+              )}
             </div>
             <div className="text-xs sm:text-sm font-bold text-[#5E3F2B] tabular-nums">
               体重 {gameState.weight}g / 130g · {bodyStage}
@@ -1571,21 +1792,29 @@ export default function App() {
 
         {/* Bottom 3 Pixel Biscuit Action Buttons */}
         <div className="w-full max-w-[600px] grid grid-cols-3 gap-2.5 sm:gap-4 mt-3">
-          <button
-            type="button"
-            onClick={handleFeed}
-            className="pixel-biscuit-btn flex flex-col sm:flex-row items-center justify-center gap-2 py-1.5 px-2 font-bold cursor-pointer"
-          >
-            <PixelSeedIcon className="w-7 h-7" />
-            <div className="text-center sm:text-left">
-              <div className="font-pixel-display text-base sm:text-lg leading-tight text-[#4D3322] whitespace-nowrap">
-                喂食
+          <div ref={snackTrayWrapperRef} className="relative flex flex-col">
+            <SnackTrayPopover
+              isOpen={showSnackTray}
+              coins={gameState.coins}
+              onSelectSnack={handleSelectSnack}
+              onClose={() => setShowSnackTray(false)}
+            />
+            <button
+              type="button"
+              onClick={handleFeed}
+              className="pixel-biscuit-btn w-full flex flex-col sm:flex-row items-center justify-center gap-2 py-1.5 px-2 font-bold cursor-pointer"
+            >
+              <PixelSeedIcon className="w-7 h-7" />
+              <div className="text-center sm:text-left">
+                <div className="font-pixel-display text-base sm:text-lg leading-tight text-[#4D3322] whitespace-nowrap">
+                  喂食
+                </div>
+                <div className="text-[11px] font-medium text-[#75533B] whitespace-nowrap">
+                  零食自助餐
+                </div>
               </div>
-              <div className="text-[11px] font-medium text-[#75533B] whitespace-nowrap">
-                饱食+20 体重+2g
-              </div>
-            </div>
-          </button>
+            </button>
+          </div>
 
           <button
             type="button"

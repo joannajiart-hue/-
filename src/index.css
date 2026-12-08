@@ -185,3 +185,18 @@
   animation: status-float-up 1.7s steps(12) forwards;
 }
 
+@keyframes snack-tray-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-snack-tray-pop {
+  animation: snack-tray-pop 140ms steps(4) forwards;
+}
+
