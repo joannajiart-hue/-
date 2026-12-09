@@ -1749,7 +1749,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto sm:shrink-0 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full min-w-0">
             <div
               className="pixel-biscuit-inset relative flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 text-xs sm:text-sm font-bold text-[#5E3A1B] tabular-nums whitespace-nowrap"
               title="当前金币"
