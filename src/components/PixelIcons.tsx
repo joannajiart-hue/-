@@ -380,3 +380,72 @@ export const PixelChickenCubeIcon: React.FC<IconProps> = ({
     <rect x="4" y="11" width="5" height="1" fill="#C99A63" />
   </svg>
 );
+
+/** 像素复古拍立得相机图标 (Pixel Retro Camera) */
+export const PixelCameraIcon: React.FC<IconProps> = ({
+  className = 'w-5 h-5',
+}) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`pixelated-canvas shrink-0 ${className}`}
+    aria-hidden="true"
+  >
+    {/* Top shutter & flash bump */}
+    <rect x="3" y="3" width="2" height="1" fill="#5D3E29" />
+    <rect x="6" y="2" width="4" height="1" fill="#5D3E29" />
+    <rect x="6" y="3" width="4" height="1" fill="#F2D7B4" />
+    {/* Camera body outline */}
+    <rect x="2" y="4" width="12" height="1" fill="#5D3E29" />
+    <rect x="1" y="5" width="1" height="8" fill="#5D3E29" />
+    <rect x="14" y="5" width="1" height="8" fill="#5D3E29" />
+    <rect x="2" y="13" width="12" height="1" fill="#5D3E29" />
+    {/* Cream Polaroid top & warm coffee lower strip */}
+    <rect x="2" y="5" width="12" height="5" fill="#FFF4E0" />
+    <rect x="2" y="10" width="12" height="3" fill="#B98250" />
+    {/* Rainbow stripe accent */}
+    <rect x="3" y="10" width="1" height="3" fill="#E86A7D" />
+    <rect x="4" y="10" width="1" height="3" fill="#F5C33B" />
+    <rect x="5" y="10" width="1" height="3" fill="#6FC5EE" />
+    {/* Flash window */}
+    <rect x="11" y="6" width="2" height="2" fill="#5D3E29" />
+    <rect x="11" y="6" width="1" height="1" fill="#FFE680" />
+    {/* Shutter button */}
+    <rect x="3" y="4" width="2" height="1" fill="#E86A7D" />
+    {/* Lens ring & glass */}
+    <rect x="6" y="6" width="4" height="4" fill="#5D3E29" />
+    <rect x="7" y="7" width="2" height="2" fill="#476D8A" />
+    <rect x="7" y="7" width="1" height="1" fill="#BCE8FF" />
+  </svg>
+);
+
+/** 像素相册墙画框图标 (Pixel Photo Album Frame) */
+export const PixelAlbumIcon: React.FC<IconProps> = ({
+  className = 'w-5 h-5',
+}) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`pixelated-canvas shrink-0 ${className}`}
+    aria-hidden="true"
+  >
+    {/* Wooden frame */}
+    <rect x="1" y="2" width="14" height="1" fill="#5D3E29" />
+    <rect x="1" y="3" width="1" height="10" fill="#5D3E29" />
+    <rect x="14" y="3" width="1" height="10" fill="#5D3E29" />
+    <rect x="1" y="13" width="14" height="1" fill="#5D3E29" />
+    <rect x="2" y="3" width="12" height="10" fill="#FFF7EA" />
+    {/* Inner photo sky */}
+    <rect x="3" y="4" width="10" height="7" fill="#A6DCF4" />
+    {/* Tiny pixel sun */}
+    <rect x="10" y="5" width="2" height="2" fill="#FFE066" />
+    {/* Hills */}
+    <rect x="3" y="8" width="4" height="3" fill="#8BC452" />
+    <rect x="4" y="7" width="2" height="1" fill="#A6D96A" />
+    <rect x="7" y="9" width="6" height="2" fill="#73AC3F" />
+    <rect x="9" y="8" width="3" height="1" fill="#8BC452" />
+    {/* Tiny pin at top */}
+    <rect x="7" y="1" width="2" height="2" fill="#E85A6B" />
+  </svg>
+);
+

@@ -137,3 +137,43 @@ export function saveGameState(state: HamsterSaveState): void {
     // Ignore storage quota errors gracefully
   }
 }
+
+const ALBUM_STORAGE_KEY = 'hamster_mansion_album_v1';
+
+export function loadAlbumPhotos(): import('../types/game').AlbumPhoto[] {
+  try {
+    const raw = localStorage.getItem(ALBUM_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item) =>
+          item &&
+          typeof item.id === 'string' &&
+          typeof item.thumbDataUrl === 'string'
+      )
+      .slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+export function saveAlbumPhotos(
+  photos: import('../types/game').AlbumPhoto[]
+): boolean {
+  const trimmed = photos.slice(0, 12);
+  for (let limit = trimmed.length; limit >= 0; limit--) {
+    try {
+      localStorage.setItem(
+        ALBUM_STORAGE_KEY,
+        JSON.stringify(trimmed.slice(0, limit))
+      );
+      return limit === trimmed.length;
+    } catch {
+      // If localStorage quota is full, progressively drop oldest photos
+    }
+  }
+  return false;
+}
+

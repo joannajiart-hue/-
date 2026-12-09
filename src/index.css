@@ -228,3 +228,29 @@
   -webkit-font-smoothing: antialiased;
   animation: hd-floating-text-rise 1.45s ease-out both;
 }
+
+@keyframes camera-flash-fade {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.88;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-camera-flash {
+  animation: camera-flash-fade 280ms ease-out forwards;
+}
+
+.pixel-corkboard-bg {
+  background-color: #c58c58;
+  background-image:
+    radial-gradient(#a66d3c 1px, transparent 1px),
+    radial-gradient(#d8a26d 1px, transparent 1px);
+  background-size: 8px 8px;
+  background-position: 0 0, 4px 4px;
+}
+

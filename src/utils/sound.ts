@@ -185,6 +185,45 @@ class PixelAudioEngine {
     this.playTone(620, 0.06, 'sine', 0.06, 0, 780);
     this.playTone(860, 0.09, 'sine', 0.055, 0.07, 980);
   }
+
+  public playShutter() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+
+    // Crisp mechanical shutter click + tiny filtered noise burst ("咔嚓")
+    const bufferSize = Math.floor(ctx.sampleRate * 0.045);
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.28));
+    }
+
+    const playNoiseBurst = (startOffset: number, filterFreq: number, vol: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(filterFreq, now + startOffset);
+      filter.Q.setValueAtTime(1.4, now + startOffset);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(vol, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + 0.045);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now + startOffset);
+    };
+
+    // First leaf click ("咔")
+    playNoiseBurst(0, 2600, 0.24);
+    this.playTone(1350, 0.028, 'triangle', 0.065, 0, 620);
+
+    // Second leaf snap ("嚓")
+    playNoiseBurst(0.055, 3400, 0.28);
+    this.playTone(1780, 0.032, 'triangle', 0.055, 0.055, 920);
+  }
 }
 
 export const soundEngine = new PixelAudioEngine();

@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AdoptionModal } from './components/AdoptionModal';
+import { AlbumModal } from './components/AlbumModal';
 import { DiaryModal } from './components/DiaryModal';
 import {
+  PixelAlbumIcon,
   PixelBottleIcon,
+  PixelCameraIcon,
   PixelCoinIcon,
   PixelDiaryIcon,
   PixelHamsterIcon,
@@ -12,6 +15,7 @@ import {
   PixelStoreIcon,
   PixelWheelIcon,
 } from './components/PixelIcons';
+import { PolaroidPreviewModal } from './components/PolaroidPreviewModal';
 import { ShopModal } from './components/ShopModal';
 import { SnackTrayPopover } from './components/SnackTrayPopover';
 import {
@@ -28,6 +32,7 @@ import {
   screenToIsoFloor,
 } from './engine/pixelRenderer';
 import {
+  AlbumPhoto,
   BeddingId,
   BottleId,
   BREED_PALETTES,
@@ -37,16 +42,20 @@ import {
   evaluateWheelRushResult,
   FloatingFeedback,
   FloorToyId,
+  getActionPolaroidStamp,
   HamsterAction,
   HamsterBreedId,
   HamsterSaveState,
   INITIAL_GAME_STATE,
   LitterItem,
+  MAX_ALBUM_PHOTOS,
   MAX_DIARY_ENTRIES,
   MAX_LITTER,
   MAX_WEIGHT,
   MIN_WEIGHT,
   PET_COOLDOWN_MS,
+  PolaroidDraft,
+  PolaroidFilterId,
   ShopItem,
   SnackItemConfig,
   WallpaperId,
@@ -56,7 +65,13 @@ import {
   WheelRushTierResult,
 } from './types/game';
 import { soundEngine } from './utils/sound';
-import { clamp, loadGameState, saveGameState } from './utils/storage';
+import {
+  clamp,
+  loadAlbumPhotos,
+  loadGameState,
+  saveAlbumPhotos,
+  saveGameState,
+} from './utils/storage';
 
 const FOOD_BOWL_STAND = { u: 6.5, v: 6.9 };
 const WATER_BOTTLE_STAND = { u: 5.4, v: 1.45 };
@@ -260,6 +275,12 @@ export default function App() {
   const [showAdoption, setShowAdoption] = useState<boolean>(() => !loadGameState().adopted);
   const [showShop, setShowShop] = useState<boolean>(false);
   const [showDiary, setShowDiary] = useState<boolean>(false);
+  const [showAlbum, setShowAlbum] = useState<boolean>(false);
+  const [albumPhotos, setAlbumPhotos] = useState<AlbumPhoto[]>(() =>
+    loadAlbumPhotos()
+  );
+  const [polaroidDraft, setPolaroidDraft] = useState<PolaroidDraft | null>(null);
+  const [cameraFlash, setCameraFlash] = useState<boolean>(false);
   const [showSnackTray, setShowSnackTray] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -1637,6 +1658,77 @@ export default function App() {
       ? '小饭团身材'
       : '苗条小瘦子';
 
+  const handleSnapPhoto = () => {
+    markPlayerInteracted();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    soundEngine.playShutter();
+    setCameraFlash(true);
+    window.setTimeout(() => setCameraFlash(false), 290);
+
+    const sourceCanvasDataUrl = canvas.toDataURL('image/png');
+    const nowDate = new Date();
+    const yyyy = nowDate.getFullYear();
+    const mm = String(nowDate.getMonth() + 1).padStart(2, '0');
+    const dd = String(nowDate.getDate()).padStart(2, '0');
+
+    const draft: PolaroidDraft = {
+      sourceCanvasDataUrl,
+      hamsterName: gameState.name,
+      weight: gameState.weight,
+      bodyStage,
+      dateStr: `${yyyy}.${mm}.${dd}`,
+      digitalDateStr: `'${String(yyyy).slice(-2)} ${mm} ${dd}`,
+      stampText: getActionPolaroidStamp(hamsterRef.current.action),
+    };
+
+    window.setTimeout(() => {
+      setPolaroidDraft(draft);
+    }, 110);
+  };
+
+  const handleSaveToAlbum = (
+    thumbDataUrl: string,
+    filter: PolaroidFilterId
+  ) => {
+    if (!polaroidDraft) return;
+    const newPhoto: AlbumPhoto = {
+      id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      thumbDataUrl,
+      filter,
+      hamsterName: polaroidDraft.hamsterName,
+      weight: polaroidDraft.weight,
+      bodyStage: polaroidDraft.bodyStage,
+      dateStr: polaroidDraft.dateStr,
+      stampText: polaroidDraft.stampText,
+      createdAt: Date.now(),
+    };
+
+    setAlbumPhotos((prev) => {
+      const wasFull = prev.length >= MAX_ALBUM_PHOTOS;
+      const next = [newPhoto, ...prev].slice(0, MAX_ALBUM_PHOTOS);
+      const ok = saveAlbumPhotos(next);
+      if (!ok) {
+        showToastMessage('存储空间略紧张，已自动保留最新照片！');
+      } else if (wasFull) {
+        showToastMessage('已收入相册！（相册已满12张，自动替换最早的一张）');
+      } else {
+        showToastMessage('已将拍立得收入软木板相册！');
+      }
+      return next;
+    });
+  };
+
+  const handleDeleteAlbumPhoto = (id: string) => {
+    setAlbumPhotos((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      saveAlbumPhotos(next);
+      return next;
+    });
+    showToastMessage('已从相册取下该拍立得照片');
+  };
+
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-[#F4EAD8] text-[#4D3322]">
       {/* Top Pixel Biscuit Header Bar */}
@@ -1721,6 +1813,37 @@ export default function App() {
                   aria-label="有未读日记"
                   className="absolute -top-2 -right-2 w-2.5 h-2.5 bg-[#E54848] border border-[#5E3A24] animate-bounce"
                 />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSnapPhoto}
+              aria-label="拍立得抓拍当前小屋"
+              title="拍立得抓拍"
+              className="pixel-biscuit-btn flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <PixelCameraIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span>拍照</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                markPlayerInteracted();
+                soundEngine.playClick();
+                setShowAlbum(true);
+              }}
+              aria-label="打开软木板相册"
+              title="软木板照片墙相册"
+              className="pixel-biscuit-btn relative flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <PixelAlbumIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span>相册</span>
+              {albumPhotos.length > 0 && (
+                <span className="text-[10px] font-bold text-[#7A4A17] tabular-nums">
+                  {albumPhotos.length}
+                </span>
               )}
             </button>
 
@@ -1983,6 +2106,19 @@ export default function App() {
         onClose={() => setShowDiary(false)}
       />
 
+      <PolaroidPreviewModal
+        draft={polaroidDraft}
+        onSaveToAlbum={handleSaveToAlbum}
+        onClose={() => setPolaroidDraft(null)}
+      />
+
+      <AlbumModal
+        isOpen={showAlbum}
+        photos={albumPhotos}
+        onDeletePhoto={handleDeleteAlbumPhoto}
+        onClose={() => setShowAlbum(false)}
+      />
+
       <WheelCountdownOverlay
         active={wheelPhase === 'RUNNING'}
         remainingMs={wheelRemainingMs}
@@ -1995,6 +2131,13 @@ export default function App() {
         hamsterName={gameState.name}
         onClaim={handleClaimWheelReward}
       />
+
+      {cameraFlash && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-50 bg-white animate-camera-flash"
+        />
+      )}
     </div>
   );
 }

@@ -612,5 +612,76 @@ export const MIN_WEIGHT = 20;
 export const MAX_WEIGHT = 130;
 export const MAX_LITTER = 5;
 export const MAX_DIARY_ENTRIES = 20;
+export const MAX_ALBUM_PHOTOS = 12;
 export const PET_COOLDOWN_MS = 5000;
 export const WHEEL_DURATION_MS = 5000;
+
+export type PolaroidFilterId =
+  | 'CREAM_ORIGINAL'
+  | 'RETRO_FILM'
+  | 'SAKURA_SWEET'
+  | 'BW_HEADLINE';
+
+export const POLAROID_FILTER_OPTIONS: Array<{
+  id: PolaroidFilterId;
+  label: string;
+}> = [
+  { id: 'CREAM_ORIGINAL', label: '奶油原片' },
+  { id: 'RETRO_FILM', label: '复古胶片' },
+  { id: 'SAKURA_SWEET', label: '樱花甜心' },
+  { id: 'BW_HEADLINE', label: '黑白头条' },
+];
+
+export interface PolaroidDraft {
+  sourceCanvasDataUrl: string;
+  hamsterName: string;
+  weight: number;
+  bodyStage: string;
+  dateStr: string;
+  digitalDateStr: string;
+  stampText: string;
+}
+
+export interface AlbumPhoto {
+  id: string;
+  thumbDataUrl: string;
+  filter: PolaroidFilterId;
+  hamsterName: string;
+  weight: number;
+  bodyStage: string;
+  dateStr: string;
+  stampText: string;
+  createdAt: number;
+}
+
+export function getActionPolaroidStamp(action: HamsterAction): string {
+  switch (action) {
+    case 'EATING':
+      return '🍓干饭时刻';
+    case 'BURROW_NAP':
+      return '💤偷拍圆屁股';
+    case 'NAPPING':
+      return '💤甜睡小糯米';
+    case 'WHEEL':
+      return '⚡极速狂飙';
+    case 'SAND_BATHING':
+      return '🫧浴沙滚滚乐';
+    case 'GROOMING':
+      return '✨认真洗脸中';
+    case 'DRINKING':
+      return '💧咕嘟喝水忙';
+    case 'WINDOW_GAZING':
+      return '☀️窗边发呆中';
+    case 'PETTED':
+      return '💕贴贴撒娇中';
+    case 'SURPRISED_ROLL':
+      return '💥吓成小毛球';
+    case 'SNIFFING':
+      return '👃嗅嗅找零食';
+    case 'IDLE':
+    case 'WALKING':
+    default:
+      return '✨今日份可爱';
+  }
+}
+
