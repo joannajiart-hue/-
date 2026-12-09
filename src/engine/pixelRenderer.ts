@@ -1695,11 +1695,7 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
   }
 
   if (item.kind === 'ZZZ') {
-    ctx.font = 'bold 7px "DotGothic16", monospace';
-    ctx.fillStyle = '#5D4866';
-    ctx.fillText(item.text || 'Z', p.x + 1, p.y + 1);
-    ctx.fillStyle = '#FFF7DB';
-    ctx.fillText(item.text || 'Z', p.x, p.y);
+    // Rendered in HD HTML/CSS overlay above canvas for crisp pixel typography
     return;
   }
 
@@ -1762,25 +1758,7 @@ function drawFloatingFeedback(ctx: CanvasRenderingContext2D, item: FloatingFeedb
     return;
   }
 
-  if (item.kind === 'COIN') {
-    px(ctx, p.x - 8, p.y - 4, '#8B5E1A', 5, 6);
-    px(ctx, p.x - 7, p.y - 3, '#FFD447', 3, 4);
-    ctx.font = 'bold 7px "DotGothic16", monospace';
-    ctx.fillStyle = '#6A3E14';
-    ctx.fillText(item.text, p.x - 1, p.y + 2);
-    ctx.fillStyle = '#FFD447';
-    ctx.fillText(item.text, p.x - 2, p.y + 1);
-    return;
-  }
-
-  ctx.save();
-  ctx.font = 'bold 7px "DotGothic16", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#5A371C';
-  ctx.fillText(item.text, p.x + 1, p.y + 1);
-  ctx.fillStyle = item.color;
-  ctx.fillText(item.text, p.x, p.y);
-  ctx.restore();
+  // COIN and TEXT are rendered in the HD HTML/CSS overlay above canvas
 }
 
 export function getHamsterScreenBounds(state: RenderContextState): ScreenBounds {

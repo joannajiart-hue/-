@@ -203,3 +203,28 @@
   animation: snack-tray-pop 140ms steps(4) forwards;
 }
 
+@keyframes hd-floating-text-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 5px);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, 0px);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -26px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px);
+  }
+}
+
+.hd-floating-text {
+  font-family: "DotGothic16", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  text-shadow: none;
+  -webkit-font-smoothing: antialiased;
+  animation: hd-floating-text-rise 1.45s ease-out both;
+}

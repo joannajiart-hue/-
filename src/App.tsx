@@ -66,6 +66,17 @@ const WINDOW_GAZE_SPOT = { u: 1.3, v: 4.8 };
 const SAND_BATH_SPOT = { u: 7.6, v: 2.3 };
 const BURROW_NAP_SPOT = { u: 4.5, v: 3.9 };
 
+interface HdFloatingTextItem {
+  id: string;
+  kind: 'TEXT' | 'COIN' | 'ZZZ';
+  text: string;
+  color: string;
+  xPct: number;
+  yPct: number;
+  delayMs: number;
+  expiresAt: number;
+}
+
 type PendingTargetAction =
   | 'NONE'
   | 'EAT'
@@ -265,6 +276,7 @@ export default function App() {
     thirstText?: string;
   } | null>(null);
   const [routineLabel, setRoutineLabel] = useState<string>('软糯发呆中');
+  const [hdFloats, setHdFloats] = useState<HdFloatingTextItem[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const snackTrayWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -286,9 +298,13 @@ export default function App() {
   const lastCountdownSyncAtRef = useRef<number>(0);
   const lastRainbowStarAtRef = useRef<number>(0);
   const lastSweetBuffParticleAtRef = useRef<number>(0);
+  const recentTextSlotsRef = useRef<
+    Array<{ xPct: number; yPct: number; scheduledAt: number }>
+  >([]);
   const pendingMealFinishRef = useRef<{
     text: string;
     color: string;
+    extraText?: { text: string; color: string };
     coinsDeltaText?: string;
     hungerDeltaText?: string;
     bonusCoins?: number;
@@ -347,6 +363,49 @@ export default function App() {
       v: number,
       z = 16
     ) => {
+      const now = performance.now();
+      if (kind === 'TEXT' || kind === 'COIN' || kind === 'ZZZ') {
+        const p = isoToScreen(u, v, z);
+        const rawXPct = clamp((p.x / CANVAS_W) * 100, 16, 84);
+        const baseYPct = clamp((p.y / CANVAS_H) * 100, 14, 86);
+
+        recentTextSlotsRef.current = recentTextSlotsRef.current.filter(
+          (slot) => now - slot.scheduledAt < 750
+        );
+        const nearbyCount = recentTextSlotsRef.current.filter(
+          (slot) => Math.abs(slot.xPct - rawXPct) < 28
+        ).length;
+
+        const yPct = clamp(baseYPct - nearbyCount * 9.5, 10, 86);
+        const delayMs = nearbyCount * 200;
+        const durationMs = 1450;
+        const expiresAt = now + delayMs + durationMs + 60;
+
+        recentTextSlotsRef.current.push({
+          xPct: rawXPct,
+          yPct,
+          scheduledAt: now,
+        });
+
+        const item: HdFloatingTextItem = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          kind,
+          text: text || (kind === 'ZZZ' ? 'Z' : ''),
+          color,
+          xPct: rawXPct,
+          yPct,
+          delayMs,
+          expiresAt,
+        };
+
+        setHdFloats((prev) => [...prev.filter((f) => f.expiresAt > now), item]);
+        window.setTimeout(() => {
+          const t = performance.now();
+          setHdFloats((prev) => prev.filter((f) => f.expiresAt > t));
+        }, delayMs + durationMs + 80);
+        return;
+      }
+
       feedbacksRef.current.push({
         id: `${Date.now()}-${Math.random()}`,
         kind,
@@ -355,7 +414,7 @@ export default function App() {
         u,
         v,
         z,
-        createdAt: performance.now(),
+        createdAt: now,
       });
     },
     []
@@ -732,14 +791,24 @@ export default function App() {
           reward.triggered = true;
           soundEngine.playSnackFinish(reward.kind);
           pushFeedback('TEXT', reward.text, reward.color, h.u, h.v, 24);
+          if (reward.extraText) {
+            pushFeedback(
+              'TEXT',
+              reward.extraText.text,
+              reward.extraText.color,
+              h.u,
+              h.v,
+              24
+            );
+          }
           if (reward.bonusCoins && reward.bonusCoins > 0) {
             pushFeedback(
               'COIN',
               `+${reward.bonusCoins}`,
               '#FFD447',
-              h.u + 0.45,
+              h.u,
               h.v,
-              28
+              24
             );
           }
           if (reward.kind === 'BUFF') {
@@ -1004,8 +1073,9 @@ export default function App() {
 
     if (snack.id === 'CHEESE') {
       pendingMealFinishRef.current = {
-        text: '体重+5g！',
-        color: '#FFD447',
+        text: '饱食+25',
+        color: '#f2aa41',
+        extraText: { text: '体重+5g', color: '#f2aa41' },
         hungerDeltaText: '+25',
         kind: 'NORMAL',
         triggered: false,
@@ -1013,8 +1083,9 @@ export default function App() {
       showToastMessage(`投喂香甜小奶酪！${gameState.name}幸福地鼓起腮帮子~`);
     } else if (snack.id === 'STRAWBERRY') {
       pendingMealFinishRef.current = {
-        text: '甜度爆表 Buff！',
-        color: '#FF8FB3',
+        text: '心情拉满 100',
+        color: '#C93B6B',
+        extraText: { text: '甜度爆表 60s！', color: '#C93B6B' },
         kind: 'BUFF',
         triggered: false,
       };
@@ -1023,8 +1094,8 @@ export default function App() {
       );
     } else if (snack.id === 'CHICKEN') {
       pendingMealFinishRef.current = {
-        text: `私房金币+${chickenBonus}！`,
-        color: '#FFE688',
+        text: '饱食+30',
+        color: '#f2aa41',
         coinsDeltaText: `+${chickenBonus}`,
         hungerDeltaText: '+30',
         bonusCoins: chickenBonus,
@@ -1036,8 +1107,9 @@ export default function App() {
       );
     } else {
       pendingMealFinishRef.current = {
-        text: '饱食+20 体重+1g',
-        color: '#FFE688',
+        text: '饱食+20',
+        color: '#f2aa41',
+        extraText: { text: '体重+1g', color: '#f2aa41' },
         hungerDeltaText: '+20',
         kind: 'NORMAL',
         triggered: false,
@@ -1595,7 +1667,7 @@ export default function App() {
               {statusFloatDeltas?.coinsText && (
                 <span
                   key={statusFloatDeltas.id}
-                  className="animate-status-float pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-30 font-pixel-display text-sm font-bold text-[#D97A14] drop-shadow-[1px_1px_0_#FFF8E3]"
+                  className="animate-status-float pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-30 text-sm font-bold text-[#D97A14]"
                 >
                   {statusFloatDeltas.coinsText}
                 </span>
@@ -1720,7 +1792,7 @@ export default function App() {
               {statusFloatDeltas?.hungerText && (
                 <span
                   key={`${statusFloatDeltas.id}-h`}
-                  className="animate-status-float pointer-events-none absolute -top-2 right-2 z-30 font-pixel-display text-sm font-bold text-[#C84A2E]"
+                  className="animate-status-float pointer-events-none absolute -top-2 right-2 z-30 text-sm font-bold text-[#C84A2E]"
                 >
                   饱食 {statusFloatDeltas.hungerText}
                 </span>
@@ -1737,7 +1809,7 @@ export default function App() {
               {statusFloatDeltas?.thirstText && (
                 <span
                   key={`${statusFloatDeltas.id}-t`}
-                  className="animate-status-float pointer-events-none absolute -top-2 right-2 z-30 font-pixel-display text-sm font-bold text-[#2F6A94]"
+                  className="animate-status-float pointer-events-none absolute -top-2 right-2 z-30 text-sm font-bold text-[#2F6A94]"
                 >
                   水分 {statusFloatDeltas.thirstText}
                 </span>
@@ -1765,7 +1837,7 @@ export default function App() {
           )}
 
           <div className="pixel-biscuit-panel w-full p-0 overflow-hidden flex items-center justify-center">
-            <div className="w-full aspect-[240/220] bg-[#F6EDE0] overflow-hidden">
+            <div className="relative w-full aspect-[240/220] bg-[#F6EDE0] overflow-hidden">
               <canvas
                 ref={canvasRef}
                 width={CANVAS_W}
@@ -1780,6 +1852,33 @@ export default function App() {
                 className="pixelated-canvas w-full max-w-full h-auto sm:h-full block touch-manipulation"
                 aria-label="2.5D像素仓鼠豪宅画面，点击仓鼠可以摸摸，点击垃圾可以清理"
               />
+              {/* Crisp HD HTML/CSS Floating Text Overlay (zero low-res fillText blur/ghosting) */}
+              <div
+                className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+                aria-hidden="true"
+              >
+                {hdFloats.map((item) => (
+                  <div
+                    key={item.id}
+                    className="hd-floating-text absolute font-bold leading-none whitespace-nowrap select-none text-[13px] sm:text-[14px]"
+                    style={{
+                      left: `${item.xPct}%`,
+                      top: `${item.yPct}%`,
+                      color: item.color,
+                      animationDelay: `${item.delayMs}ms`,
+                    }}
+                  >
+                    {item.kind === 'COIN' ? (
+                      <span className="inline-flex items-center gap-1">
+                        <PixelCoinIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                        <span>{item.text}</span>
+                      </span>
+                    ) : (
+                      item.text
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
