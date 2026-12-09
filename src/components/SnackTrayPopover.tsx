@@ -41,7 +41,7 @@ export const SnackTrayPopover: React.FC<SnackTrayPopoverProps> = ({
 
   return (
     <div
-      className="animate-snack-tray-pop pixel-biscuit-panel absolute bottom-full mb-2.5 left-0 z-30 w-[308px] sm:w-[376px] p-2 text-[#4D3322]"
+      className="animate-snack-tray-pop pixel-biscuit-panel absolute bottom-full mb-2.5 left-0 z-30 w-[88vw] max-w-[336px] sm:w-[376px] sm:max-w-none p-1.5 sm:p-2 text-[#4D3322]"
       role="dialog"
       aria-label="仓鼠零食自助餐托盘"
     >

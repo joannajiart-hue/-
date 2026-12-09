@@ -9,13 +9,16 @@
     --ink-muted: #7c5c46;
   }
 
+  html,
   body {
     margin: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
     background-color: var(--bg-oatmeal);
     color: var(--ink-brown);
     font-family: "DotGothic16", "Noto Sans SC", "Microsoft YaHei", sans-serif;
     -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
     user-select: none;
   }
 }

@@ -205,7 +205,7 @@ const PixelMeter: React.FC<{
 }> = ({ label, value, fillColor, highlightColor, alert }) => {
   const filledTicks = Math.round((value / 100) * 10);
   return (
-    <div className="pixel-biscuit-inset px-1.5 py-1">
+    <div className="pixel-biscuit-inset w-full min-w-0 px-1.5 py-1">
       <div className="flex justify-between items-center text-xs font-bold mb-1 tabular-nums">
         <span className="text-[#5E3F2B]">{label}</span>
         <span className={alert ? 'text-[#B53D2E]' : 'text-[#4D3322]'}>
@@ -1241,8 +1241,9 @@ export default function App() {
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const px = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
-    const py = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
     return { px, py };
   };
 
@@ -1565,12 +1566,12 @@ export default function App() {
       : '苗条小瘦子';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4EAD8] text-[#4D3322]">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-[#F4EAD8] text-[#4D3322]">
       {/* Top Pixel Biscuit Header Bar */}
-      <header className="w-full px-3 sm:px-6 pt-3 pb-1">
-        <div className="pixel-biscuit-panel max-w-5xl mx-auto px-2 py-1 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <h1 className="font-pixel-display text-lg sm:text-xl font-bold text-[#4D3322] whitespace-nowrap">
+      <header className="w-full px-2 sm:px-6 pt-2 sm:pt-3 pb-1">
+        <div className="pixel-biscuit-panel w-full max-w-5xl mx-auto px-2 py-1.5 sm:py-1 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <h1 className="font-pixel-display text-base sm:text-xl font-bold text-[#4D3322] whitespace-nowrap">
               仓鼠豪宅养成模拟器
             </h1>
             {gameState.adopted && (
@@ -1584,12 +1585,12 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto sm:shrink-0 min-w-0">
             <div
-              className="pixel-biscuit-inset relative flex items-center gap-1.5 px-2 py-0.5 text-sm font-bold text-[#5E3A1B] tabular-nums whitespace-nowrap"
+              className="pixel-biscuit-inset relative flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 text-xs sm:text-sm font-bold text-[#5E3A1B] tabular-nums whitespace-nowrap"
               title="当前金币"
             >
-              <PixelCoinIcon className="w-4 h-4" />
+              <PixelCoinIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{gameState.coins}</span>
               {statusFloatDeltas?.coinsText && (
                 <span
@@ -1606,9 +1607,9 @@ export default function App() {
               onClick={toggleMute}
               aria-label={muted ? '开启音效' : '关闭音效'}
               title={muted ? '开启音效' : '关闭音效'}
-              className="flex items-center gap-1.5 px-1.5 py-1 cursor-pointer group"
+              className="flex items-center gap-1 sm:gap-1.5 px-1 sm:px-1.5 py-0.5 sm:py-1 cursor-pointer group"
             >
-              <PixelSpeakerIcon muted={muted} className="w-5 h-5" />
+              <PixelSpeakerIcon muted={muted} className="w-4 h-4 sm:w-5 sm:h-5" />
               <span
                 className="relative inline-flex items-center w-11 h-6 border-2 border-[#6D4E3B] p-[2px] transition-colors"
                 style={{
@@ -1639,9 +1640,9 @@ export default function App() {
               }}
               aria-label="打开仓鼠秘密日记本"
               title="仓鼠秘密日记本"
-              className="pixel-biscuit-btn relative flex items-center gap-1.5 px-2 py-0.5 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              className="pixel-biscuit-btn relative flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <PixelDiaryIcon className="w-4 h-4" />
+              <PixelDiaryIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>日记本</span>
               {gameState.hasUnreadDiary && (
                 <span
@@ -1658,9 +1659,9 @@ export default function App() {
                 soundEngine.playClick();
                 setShowShop(true);
               }}
-              className="pixel-biscuit-btn-green flex items-center gap-1.5 px-2.5 py-0.5 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              className="pixel-biscuit-btn-green flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <PixelStoreIcon className="w-4 h-4" />
+              <PixelStoreIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>装扮商店</span>
             </button>
 
@@ -1671,9 +1672,9 @@ export default function App() {
                 soundEngine.playClick();
                 setShowAdoption(true);
               }}
-              className="pixel-biscuit-btn-brown flex items-center gap-1.5 px-2.5 py-0.5 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              className="pixel-biscuit-btn-brown flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <PixelHamsterIcon className="w-4 h-4" />
+              <PixelHamsterIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>重新领养/切换品种</span>
             </button>
           </div>
@@ -1681,14 +1682,14 @@ export default function App() {
       </header>
 
       {/* Main Game Viewport */}
-      <main className="flex-1 flex flex-col items-center justify-center px-3 sm:px-4 py-3 max-w-4xl w-full mx-auto">
+      <main className="flex-1 flex flex-col items-center justify-center px-2 sm:px-4 py-2 sm:py-3 max-w-4xl w-full mx-auto">
         {/* Status Biscuit Panel */}
         <section
           aria-label="仓鼠状态数值"
-          className="pixel-biscuit-panel w-full px-2 py-1.5 mb-3"
+          className="pixel-biscuit-panel w-full px-2 py-1.5 mb-2.5 sm:mb-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 mb-2 text-xs sm:text-sm">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 sm:gap-x-6 gap-y-1 mb-2 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
               <span className="font-bold text-[#4D3322]">{gameState.name}</span>
               <span className="text-[#8C6A50]" aria-hidden="true">·</span>
               <span className="text-[#6E4F39]">{breedInfo.name}</span>
@@ -1707,8 +1708,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="relative">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="relative min-w-0">
               <PixelMeter
                 label="饱食度"
                 value={gameState.hunger}
@@ -1725,7 +1726,7 @@ export default function App() {
                 </span>
               )}
             </div>
-            <div className="relative">
+            <div className="relative min-w-0">
               <PixelMeter
                 label="水分值"
                 value={gameState.thirst}
@@ -1757,7 +1758,7 @@ export default function App() {
           {toast && (
             <div
               role="status"
-              className="pixel-biscuit-inset absolute top-4 left-1/2 -translate-x-1/2 z-20 px-3 py-1 text-xs sm:text-sm font-bold text-[#4D3322] whitespace-nowrap"
+              className="pixel-biscuit-inset absolute top-3 sm:top-4 left-1/2 -translate-x-1/2 z-20 max-w-[92%] px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-bold text-[#4D3322] text-center whitespace-normal sm:whitespace-nowrap"
             >
               {toast}
             </div>
@@ -1776,14 +1777,14 @@ export default function App() {
                 }}
                 onClick={handleCanvasClick}
                 style={{ cursor: cursorMode }}
-                className="pixelated-canvas w-full h-full block"
+                className="pixelated-canvas w-full max-w-full h-auto sm:h-full block touch-manipulation"
                 aria-label="2.5D像素仓鼠豪宅画面，点击仓鼠可以摸摸，点击垃圾可以清理"
               />
             </div>
           </div>
 
-          <p className="mt-2 text-xs text-[#6E4F39] flex items-center gap-1.5 text-center">
-            <PixelSparkleIcon className="w-3.5 h-3.5" />
+          <p className="mt-2 px-1 text-[11px] sm:text-xs text-[#6E4F39] flex items-center justify-center gap-1.5 text-center">
+            <PixelSparkleIcon className="w-3.5 h-3.5 shrink-0" />
             <span>
               点击仓鼠可Q弹摸摸（+2金币），点击地板便便/瓜子壳可清理（+10金币）；关闭网页后进度完全冻结
             </span>
@@ -1791,8 +1792,8 @@ export default function App() {
         </div>
 
         {/* Bottom 3 Pixel Biscuit Action Buttons */}
-        <div className="w-full max-w-[600px] grid grid-cols-3 gap-2.5 sm:gap-4 mt-3">
-          <div ref={snackTrayWrapperRef} className="relative flex flex-col">
+        <div className="w-full max-w-[600px] grid grid-cols-3 gap-1.5 sm:gap-4 mt-2.5 sm:mt-3">
+          <div ref={snackTrayWrapperRef} className="relative flex flex-col min-w-0">
             <SnackTrayPopover
               isOpen={showSnackTray}
               coins={gameState.coins}
@@ -1802,14 +1803,14 @@ export default function App() {
             <button
               type="button"
               onClick={handleFeed}
-              className="pixel-biscuit-btn w-full flex flex-col sm:flex-row items-center justify-center gap-2 py-1.5 px-2 font-bold cursor-pointer"
+              className="pixel-biscuit-btn w-full min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-1.5 px-1 sm:px-2 font-bold cursor-pointer touch-manipulation"
             >
-              <PixelSeedIcon className="w-7 h-7" />
-              <div className="text-center sm:text-left">
-                <div className="font-pixel-display text-base sm:text-lg leading-tight text-[#4D3322] whitespace-nowrap">
+              <PixelSeedIcon className="w-5 h-5 sm:w-7 sm:h-7 shrink-0" />
+              <div className="text-center sm:text-left min-w-0">
+                <div className="font-pixel-display text-sm sm:text-lg leading-tight text-[#4D3322] whitespace-nowrap">
                   喂食
                 </div>
-                <div className="text-[11px] font-medium text-[#75533B] whitespace-nowrap">
+                <div className="text-[10px] sm:text-[11px] font-medium text-[#75533B] whitespace-nowrap">
                   零食自助餐
                 </div>
               </div>
@@ -1819,14 +1820,14 @@ export default function App() {
           <button
             type="button"
             onClick={handleWater}
-            className="pixel-biscuit-btn-brown flex flex-col sm:flex-row items-center justify-center gap-2 py-1.5 px-2 font-bold cursor-pointer"
+            className="pixel-biscuit-btn-brown min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-1.5 px-1 sm:px-2 font-bold cursor-pointer touch-manipulation"
           >
-            <PixelBottleIcon className="w-7 h-7" />
-            <div className="text-center sm:text-left">
-              <div className="font-pixel-display text-base sm:text-lg leading-tight text-[#3E2312] whitespace-nowrap">
+            <PixelBottleIcon className="w-5 h-5 sm:w-7 sm:h-7 shrink-0" />
+            <div className="text-center sm:text-left min-w-0">
+              <div className="font-pixel-display text-sm sm:text-lg leading-tight text-[#3E2312] whitespace-nowrap">
                 喂水
               </div>
-              <div className="text-[11px] font-medium text-[#5A351D] whitespace-nowrap">
+              <div className="text-[10px] sm:text-[11px] font-medium text-[#5A351D] whitespace-nowrap">
                 水分+20 金币+5
               </div>
             </div>
@@ -1836,14 +1837,14 @@ export default function App() {
             type="button"
             onClick={handleWheel}
             disabled={isWheelRunning}
-            className="pixel-biscuit-btn-green flex flex-col sm:flex-row items-center justify-center gap-2 py-1.5 px-2 font-bold cursor-pointer"
+            className="pixel-biscuit-btn-green min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-1.5 px-1 sm:px-2 font-bold cursor-pointer touch-manipulation"
           >
-            <PixelWheelIcon className="w-7 h-7" />
-            <div className="text-center sm:text-left">
-              <div className="font-pixel-display text-base sm:text-lg leading-tight text-[#314213] whitespace-nowrap">
+            <PixelWheelIcon className="w-5 h-5 sm:w-7 sm:h-7 shrink-0" />
+            <div className="text-center sm:text-left min-w-0">
+              <div className="font-pixel-display text-sm sm:text-lg leading-tight text-[#314213] whitespace-nowrap">
                 {isWheelRunning ? '狂奔中...' : '去跑轮'}
               </div>
-              <div className="text-[11px] font-medium text-[#475E1E] whitespace-nowrap">
+              <div className="text-[10px] sm:text-[11px] font-medium text-[#475E1E] whitespace-nowrap">
                 狂奔5秒 金币+15
               </div>
             </div>

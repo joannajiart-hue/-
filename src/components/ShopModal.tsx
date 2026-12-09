@@ -72,12 +72,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#3D2819]/60"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#3D2819]/60"
       role="dialog"
       aria-modal="true"
       aria-labelledby="shop-modal-title"
     >
-      <div className="pixel-biscuit-panel relative w-full max-w-xl p-3 text-[#4D3322] max-h-[90vh] overflow-y-auto">
+      <div className="pixel-biscuit-panel relative w-[92vw] max-w-[92vw] sm:w-full sm:max-w-xl p-2 sm:p-3 text-[#4D3322] max-h-[85vh] sm:max-h-[90vh] overflow-y-auto">
         <button
           type="button"
           onClick={() => {
@@ -94,7 +94,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           <div>
             <h2
               id="shop-modal-title"
-              className="font-pixel-display text-2xl font-bold text-[#4D3322]"
+              className="font-pixel-display text-xl sm:text-2xl font-bold text-[#4D3322]"
             >
               豪宅装扮商店
             </h2>
@@ -118,7 +118,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   soundEngine.playClick();
                   setActiveTab(tab.id);
                 }}
-                className={`py-1 px-1.5 text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer ${
+                className={`py-1 px-1 sm:px-1.5 text-[11px] sm:text-sm font-bold whitespace-nowrap cursor-pointer ${
                   active ? 'pixel-biscuit-btn-green' : 'pixel-biscuit-btn'
                 }`}
               >
@@ -145,10 +145,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             return (
               <div
                 key={item.id}
-                className="pixel-biscuit-inset flex items-center justify-between gap-3 p-2"
+                className="pixel-biscuit-inset flex items-center justify-between gap-2 sm:gap-3 p-1.5 sm:p-2"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-12 h-12 border-2 border-[#6D4E3B] bg-[#F5E6CE] p-1 shrink-0 grid grid-cols-2 gap-1">
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 border-2 border-[#6D4E3B] bg-[#F5E6CE] p-1 shrink-0 grid grid-cols-2 gap-1">
                     {item.previewColors.slice(0, 4).map((hex, idx) => (
                       <span
                         key={idx}
@@ -158,10 +158,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     ))}
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-bold text-base text-[#4D3322] truncate">
+                    <h3 className="font-bold text-sm sm:text-base text-[#4D3322] truncate">
                       {item.name}
                     </h3>
-                    <p className="text-xs text-[#6E4F39] mt-0.5 leading-relaxed">
+                    <p className="text-[11px] sm:text-xs text-[#6E4F39] mt-0.5 leading-relaxed">
                       {item.description}
                     </p>
                   </div>

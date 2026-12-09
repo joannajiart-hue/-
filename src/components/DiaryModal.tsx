@@ -24,12 +24,12 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#3D2819]/60"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#3D2819]/60"
       role="dialog"
       aria-modal="true"
       aria-labelledby="diary-modal-title"
     >
-      <div className="pixel-biscuit-panel relative w-full max-w-lg p-3 text-[#4D3322]">
+      <div className="pixel-biscuit-panel relative w-[92vw] max-w-[92vw] sm:w-full sm:max-w-lg max-h-[85vh] overflow-y-auto p-2 sm:p-3 text-[#4D3322]">
         <button
           type="button"
           onClick={() => {
@@ -59,7 +59,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({
 
         {/* Vintage kraft paper / parchment diary body */}
         <div
-          className="pixel-biscuit-inset p-2.5 max-h-[58vh] overflow-y-auto space-y-2"
+          className="pixel-biscuit-inset p-2.5 max-h-[52vh] sm:max-h-[58vh] overflow-y-auto space-y-2"
           style={{
             backgroundColor: '#F3DFC1',
           }}
